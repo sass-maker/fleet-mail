@@ -138,7 +138,7 @@ test('retention keeps at most 32 inclusive UTC days and remains readable after 3
 test('tracking accepts trusted action clicks after propagation and form submissions', async () => {
 	const storage = new MemoryStorage();
 	const document = new TestDocument();
-	const window = { localStorage: storage, Element: TestElement };
+	const window = { localStorage: storage, Element: TestElement, setTimeout };
 	const stop = startLocalUsageTracking({ document, window });
 	document.dispatch('click', markedTarget('message-open', 'BUTTON', 'secret search query'));
 	document.dispatch('click', markedTarget('mailbox-folder', 'A'), true, true);
@@ -152,7 +152,7 @@ test('tracking accepts trusted action clicks after propagation and form submissi
 	document.dispatch('click', new TestElement(null, 'SPAN', '', filterButton));
 	document.dispatch('click', markedTarget('send-attempt', 'FORM'));
 	document.dispatch('submit', markedTarget('send-attempt', 'FORM', 'private message body'));
-	await Promise.resolve();
+	await new Promise((resolve) => setTimeout(resolve, 0));
 
 	const day = new Date().toISOString().slice(0, 10);
 	const serialized = storage.getItem(localUsageStorageKey);

@@ -269,9 +269,9 @@ export function startLocalUsageTracking({ document, window }) {
 		if (typeof action !== 'string' || !ACTION_SET.has(action)) return;
 		if (event.type === 'click') {
 			if (control.tagName === 'FORM') return;
-			queueMicrotask(() => {
+			window.setTimeout(() => {
 				if (!ignoredClicks.has(event)) recordLocalUsageAction(storage, action);
-			});
+			}, 0);
 			return;
 		}
 		recordLocalUsageAction(storage, action);
