@@ -177,7 +177,7 @@
 			<span>esc</span>
 		</button>
 
-		<form class="z-composer" onsubmit={send}>
+		<form class="z-composer" onsubmit={send} data-local-usage-action="send-attempt">
 			<div class="z-composer-fields">
 				<div class="z-composer-row">
 					<span class="z-composer-label">{t('compose.toColon')}</span>

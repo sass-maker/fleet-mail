@@ -315,7 +315,7 @@
 			{#if someSelected}
 				<span class="selected-count">{t('mailbox.selectedCount', { count: selected.length })}</span>
 
-				<div class="bulk-actions">
+		<div class="bulk-actions" data-local-usage-action="mail-organize">
 					<button
 						type="button"
 						class="tool-btn"
@@ -615,7 +615,7 @@
 			{/if}
 		</div>
 
-		<div class="toolbar-right">
+		<div class="toolbar-right" data-local-usage-action="mail-filter">
 			<button
 				type="button"
 				class="pill unread-pill"
@@ -828,6 +828,7 @@
 						<a
 							class="row-link"
 							href={href(thread)}
+							data-local-usage-action="message-open"
 							onclick={(event) => {
 								if (longPressFired || selecting) {
 									event.preventDefault();
@@ -878,7 +879,7 @@
 							<span class="date">{formatRelativeDate(thread.created_at, $currentPage.data.locale)}</span>
 						</a>
 
-						<span class="row-actions">
+						<span class="row-actions" data-local-usage-action="mail-organize">
 							{#if view === 'trash'}
 								<button
 									type="button"

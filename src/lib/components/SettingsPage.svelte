@@ -16,6 +16,7 @@
 	import { MAX_EMAIL_SIGNATURE_LENGTH } from '$lib/email-signature';
 	import { APP_NAME } from '$lib/constants';
 	import { formatDeviceActivity } from '$lib/device-activity';
+	import { downloadLocalUsageBundle } from '$lib/local-usage.mjs';
 	import { intlLocale, t } from '$lib/i18n';
 	import { clientBrand, clientInitials } from '$lib/oauth-brand';
 	import type { ApiTokenSummary, ConnectedApp, Domain, MailAddress, MailLabel } from '$lib/types';
@@ -164,6 +165,10 @@
 		} finally {
 			signatureBusy = false;
 		}
+	}
+
+	function exportLocalUsage() {
+		downloadLocalUsageBundle(document, window);
 	}
 
 	// Server data until an edit happens, then whatever the API returned.
@@ -715,6 +720,13 @@
 			{#if signatureError}<p class="error">{signatureError}</p>{/if}
 			{#if signatureSaved}<p class="saved">{t('common.saved')}</p>{/if}
 		</form>
+	</section>
+	<section class="surface-lg card">
+		<h2>{t('settings.localUsageTitle')}</h2>
+		<p class="card-hint">{t('settings.localUsageHint')}</p>
+		<button type="button" class="btn-ghost" onclick={exportLocalUsage}>
+			{t('settings.localUsageExport')}
+		</button>
 	</section>
 	{/if}
 

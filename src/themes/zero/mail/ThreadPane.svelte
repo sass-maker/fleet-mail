@@ -499,6 +499,7 @@
 				<button
 					type="button"
 					class="z-thread-replyall"
+					data-local-usage-action="reply-or-forward"
 					aria-label={t('thread.forwardAll')}
 					onclick={startForwardAll}
 				>
@@ -508,6 +509,7 @@
 				<button
 					type="button"
 					class="z-thread-replyall"
+					data-local-usage-action="reply-or-forward"
 					aria-label={t('thread.replyAll')}
 					onclick={() => startReply('replyAll', latest)}
 				>
@@ -518,6 +520,7 @@
 					<button
 						type="button"
 						class="z-thread-icon"
+						data-local-usage-action="mail-organize"
 						aria-label={starred ? t('mailbox.unstar') : t('mailbox.star')}
 						onclick={toggleStar}
 					>
@@ -528,6 +531,7 @@
 					<button
 						type="button"
 						class="z-thread-icon"
+						data-local-usage-action="mail-organize"
 						aria-label={view === 'spam' ? t('mailbox.notSpam') : view === 'archive' ? t('mailbox.moveToInbox') : t('nav.archive')}
 						onclick={() =>
 							act(view === 'spam' ? 'unspam' : view === 'archive' ? 'unarchive' : 'archive')}
@@ -537,7 +541,7 @@
 				</Tooltip>
 				{#if view !== 'trash'}
 					<Tooltip text={t('nav.bin')}>
-						<button type="button" class="z-thread-trash" aria-label={t('nav.bin')} onclick={() => act('trash')}>
+						<button type="button" class="z-thread-trash" aria-label={t('nav.bin')} onclick={() => act('trash')} data-local-usage-action="mail-organize">
 							<Icon name="Trash" size={16} />
 						</button>
 					</Tooltip>
@@ -700,11 +704,11 @@
 									</Tooltip>
 									{#if menuFor === message.id}
 										<div class="z-pop z-pop-msg" role="menu" tabindex="-1" onpointerdown={(event) => event.stopPropagation()}>
-											<button type="button" onclick={() => startReply('reply', message)}>
+						<button type="button" onclick={() => startReply('reply', message)} data-local-usage-action="reply-or-forward">
 												<Icon name="Reply" size={14} />
 												{t('thread.reply')}
 											</button>
-											<button type="button" onclick={() => startReply('forward', message)}>
+							<button type="button" onclick={() => startReply('forward', message)} data-local-usage-action="reply-or-forward">
 												<Icon name="Forward" size={14} />
 												{t('thread.forward')}
 											</button>
@@ -742,17 +746,17 @@
 								</div>
 							{/if}
 							<div class="z-msg-actions">
-								<button type="button" class="z-action-btn" onclick={() => startReply('reply', message)}>
+				<button type="button" class="z-action-btn" onclick={() => startReply('reply', message)} data-local-usage-action="reply-or-forward">
 									<Icon name="Reply" size={14} />
 									<span class="z-action-label">{t('thread.reply')}</span>
 									{#if last}<kbd>r</kbd>{/if}
 								</button>
-								<button type="button" class="z-action-btn" onclick={() => startReply('replyAll', message)}>
+				<button type="button" class="z-action-btn" onclick={() => startReply('replyAll', message)} data-local-usage-action="reply-or-forward">
 									<Icon name="ReplyAll" size={14} />
 									<span class="z-action-label">{t('thread.replyAllLabel')}</span>
 									{#if last}<kbd>a</kbd>{/if}
 								</button>
-								<button type="button" class="z-action-btn" onclick={() => startReply('forward', message)}>
+				<button type="button" class="z-action-btn" onclick={() => startReply('forward', message)} data-local-usage-action="reply-or-forward">
 									<Icon name="Forward" size={14} />
 									<span class="z-action-label">{t('thread.forward')}</span>
 									{#if last}<kbd>f</kbd>{/if}
