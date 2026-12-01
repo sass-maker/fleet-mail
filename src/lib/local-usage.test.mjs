@@ -105,6 +105,18 @@ test('new coverage is partial and malformed prior storage is never overwritten',
 	const malformedRow = buildLocalUsageBundle(malformed).usage.records['domain-inbox'];
 	assert.equal(malformedRow.proxy.count, null);
 	assert.equal(malformedRow.events, null);
+
+	const noncanonical = new MemoryStorage();
+	const rawCoverageDate = '2026-12-01T05:30:00+05:30';
+	noncanonical.setItem(localUsageStorageKey, JSON.stringify({
+		schemaVersion: 1,
+		coverageStartedAt: rawCoverageDate,
+		days: {}
+	}));
+	assert.equal(recordLocalUsageAction(noncanonical, 'message-open', new Date('2026-12-01T00:00:00.000Z')), false);
+	const noncanonicalRow = buildLocalUsageBundle(noncanonical).usage.records['domain-inbox'];
+	assert.equal(noncanonicalRow.events, null);
+	assert.doesNotMatch(noncanonicalRow.evidence[0].note, new RegExp(rawCoverageDate));
 });
 
 test('retention keeps at most 32 inclusive UTC days and remains readable after 33 active days', () => {

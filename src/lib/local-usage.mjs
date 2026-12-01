@@ -33,6 +33,16 @@ function utcDay(value) {
 	return timestamp(value).slice(0, 10);
 }
 
+/** @param {unknown} value */
+function isCanonicalTimestamp(value) {
+	if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
+	try {
+		return timestamp(value) === value;
+	} catch {
+		return false;
+	}
+}
+
 /** @param {string} coverageStartedAt @returns {UsageState} */
 function emptyState(coverageStartedAt) {
 	return { schemaVersion: 1, coverageStartedAt, days: {} };
@@ -49,8 +59,7 @@ function readStored(storage) {
 			!value ||
 			value.schemaVersion !== 1 ||
 			Object.keys(value).some((key) => !['schemaVersion', 'coverageStartedAt', 'days'].includes(key)) ||
-			typeof value.coverageStartedAt !== 'string' ||
-			!Number.isFinite(Date.parse(value.coverageStartedAt)) ||
+			!isCanonicalTimestamp(value.coverageStartedAt) ||
 			!value.days ||
 			typeof value.days !== 'object' ||
 			Array.isArray(value.days)
@@ -220,8 +229,8 @@ export function buildLocalUsageBundle(storage, now = new Date()) {
 						{
 							source: 'domain-inbox.local-workflows',
 							date: checkedAt,
-							note: usableState
-								? `Content-free fixed-category counts stored in this browser only; tracking coverage began ${usableState.coverageStartedAt}. The leading partial UTC day is omitted from event totals, so reported action counts are lower bounds.`
+					note: usableState
+							? `Content-free fixed-category counts stored in this browser only; tracking coverage began ${timestamp(usableState.coverageStartedAt)}. The leading partial UTC day is omitted from event totals, so reported action counts are lower bounds.`
 								: present
 									? 'The local aggregate could not be read; usage is unknown, not zero.'
 									: 'No local aggregate is available in this browser; usage is unknown, not zero.'
