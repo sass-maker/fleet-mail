@@ -12,6 +12,7 @@
 	import { haptic, isPrimaryTab } from '$lib/app-chrome';
 	import { INBOX_CATEGORIES, categoryNavKey, categoryUnread } from '$lib/mail/categories';
 	import { plural, t } from '$lib/i18n';
+	import { ignoreLocalUsageClick } from '$lib/local-usage.mjs';
 	import type {
 		MailAddress,
 		MailLabel,
@@ -831,6 +832,7 @@
 							data-local-usage-action="message-open"
 							onclick={(event) => {
 								if (longPressFired || selecting) {
+					ignoreLocalUsageClick(event);
 									event.preventDefault();
 									if (selecting) toggle(thread.latest_id);
 								}

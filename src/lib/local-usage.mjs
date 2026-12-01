@@ -14,6 +14,7 @@ const ACTIONS = Object.freeze([
 	'send-attempt'
 ]);
 const ACTION_SET = new Set(ACTIONS);
+const ignoredClicks = new WeakSet();
 
 /** @typedef {typeof ACTIONS[number]} UsageAction */
 /** @typedef {Date | string | number} TimeValue */
@@ -260,7 +261,7 @@ export function startLocalUsageTracking({ document, window }) {
 		if (event.type === 'click') {
 			if (control.tagName === 'FORM') return;
 			queueMicrotask(() => {
-				if (!event.defaultPrevented) recordLocalUsageAction(storage, action);
+				if (!ignoredClicks.has(event)) recordLocalUsageAction(storage, action);
 			});
 			return;
 		}
@@ -299,3 +300,8 @@ export function downloadLocalUsageBundle(document, window, now = new Date()) {
 }
 
 export const localUsageStorageKey = STORAGE_KEY;
+
+/** @param {Event} event */
+export function ignoreLocalUsageClick(event) {
+	ignoredClicks.add(event);
+}

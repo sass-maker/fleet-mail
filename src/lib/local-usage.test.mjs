@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
 	buildLocalUsageBundle,
 	downloadLocalUsageBundle,
+	ignoreLocalUsageClick,
 	initializeLocalUsage,
 	localUsageStorageKey,
 	recordLocalUsageAction,
@@ -10,46 +11,47 @@ import {
 } from './local-usage.mjs';
 
 class MemoryStorage {
-	values = new Map<string, string>();
-	getItem(key: string) {
+	values = new Map();
+	getItem(key) {
 		return this.values.get(key) ?? null;
 	}
-	setItem(key: string, value: string) {
+	setItem(key, value) {
 		this.values.set(key, value);
 	}
 }
 
 class TestDocument {
-	listeners = new Map<string, Set<(event: any) => void>>();
-	capture = new Map<string, boolean>();
-	addEventListener(type: string, listener: (event: any) => void, options?: boolean) {
+	listeners = new Map();
+	capture = new Map();
+	addEventListener(type, listener, options) {
 		const group = this.listeners.get(type) ?? new Set();
 		group.add(listener);
 		this.listeners.set(type, group);
 		this.capture.set(type, options === true);
 	}
-	removeEventListener(type: string, listener: (event: any) => void, options?: boolean) {
+	removeEventListener(type, listener, options) {
 		this.listeners.get(type)?.delete(listener);
 		this.capture.set(type, options === true);
 	}
-	dispatch(type: string, target: any, isTrusted = true, defaultPrevented = false) {
+	dispatch(type, target, isTrusted = true, defaultPrevented = false) {
 		const event = { type, target, isTrusted, defaultPrevented };
 		for (const listener of this.listeners.get(type) ?? []) listener(event);
+		return event;
 	}
 }
 
 class TestElement {
-	constructor(
-		readonly action: string | null,
-		readonly tagName = 'BUTTON',
-		readonly value = 'private input',
-		readonly parent: TestElement | null = null
-	) {}
-	getAttribute(name: string) {
+	constructor(action, tagName = 'BUTTON', value = 'private input', parent = null) {
+		this.action = action;
+		this.tagName = tagName;
+		this.value = value;
+		this.parent = parent;
+	}
+	getAttribute(name) {
 		return name === 'data-local-usage-action' ? this.action : null;
 	}
-	closest(selector: string) {
-		let current: TestElement | null = this;
+	closest(selector) {
+		let current = this;
 		while (current) {
 			if (selector === '[data-local-usage-action]' && current.action) return current;
 			if (
@@ -62,7 +64,7 @@ class TestElement {
 	}
 }
 
-function markedTarget(action: string, tagName = 'BUTTON', value = 'private input', parent: TestElement | null = null) {
+function markedTarget(action, tagName = 'BUTTON', value = 'private input', parent = null) {
 	return new TestElement(action, tagName, value, parent);
 }
 
@@ -112,7 +114,7 @@ test('retention keeps at most 32 inclusive UTC days and remains readable after 3
 		recordLocalUsageAction(storage, 'message-open', firstDay + day * 24 * 60 * 60 * 1000);
 	}
 
-	const state = JSON.parse(storage.getItem(localUsageStorageKey)!);
+	const state = JSON.parse(storage.getItem(localUsageStorageKey));
 	assert.equal(Object.keys(state.days).length, 32);
 	assert.equal(Object.keys(state.days).includes('2026-10-30'), false);
 	const row = buildLocalUsageBundle(storage, new Date('2026-12-01T12:00:00.000Z')).usage.records['domain-inbox'];
@@ -124,10 +126,12 @@ test('retention keeps at most 32 inclusive UTC days and remains readable after 3
 test('tracking accepts trusted action clicks after propagation and form submissions', async () => {
 	const storage = new MemoryStorage();
 	const document = new TestDocument();
-	const window = { localStorage: storage, Element: TestElement } as unknown as Window & typeof globalThis;
-	const stop = startLocalUsageTracking({ document: document as unknown as Document, window });
+	const window = { localStorage: storage, Element: TestElement };
+	const stop = startLocalUsageTracking({ document, window });
 	document.dispatch('click', markedTarget('message-open', 'BUTTON', 'secret search query'));
-	document.dispatch('click', markedTarget('message-open'), true, true);
+	document.dispatch('click', markedTarget('mailbox-folder', 'A'), true, true);
+	const ignoredSelection = document.dispatch('click', markedTarget('message-open', 'A'), true, true);
+	ignoreLocalUsageClick(ignoredSelection);
 	document.dispatch('click', markedTarget('message-open'), false);
 	document.dispatch('click', markedTarget('private input', 'BUTTON'));
 	document.dispatch('click', markedTarget('mail-filter', 'DIV'));
@@ -139,9 +143,15 @@ test('tracking accepts trusted action clicks after propagation and form submissi
 	await Promise.resolve();
 
 	const day = new Date().toISOString().slice(0, 10);
-	const stored = JSON.parse(storage.getItem(localUsageStorageKey)!);
-	assert.deepEqual(stored.days[day].actions, { 'message-open': 1, 'mail-filter': 1, 'send-attempt': 1 });
-	assert.doesNotMatch(storage.getItem(localUsageStorageKey)!, /secret search query|private message body/);
+	const serialized = storage.getItem(localUsageStorageKey);
+	const stored = JSON.parse(serialized);
+	assert.deepEqual(stored.days[day].actions, {
+		'message-open': 1,
+		'mailbox-folder': 1,
+		'mail-filter': 1,
+		'send-attempt': 1
+	});
+	assert.doesNotMatch(serialized, /secret search query|private message body/);
 	assert.equal(document.capture.get('click'), true);
 	assert.equal(document.capture.get('submit'), false);
 	stop();
@@ -153,33 +163,33 @@ test('export creates only an explicit local download with the content-free bundl
 	const storage = new MemoryStorage();
 	initializeLocalUsage(storage, new Date('2026-12-01T00:00:00.000Z'));
 	recordLocalUsageAction(storage, 'mailbox-folder', new Date('2026-12-01T01:00:00.000Z'));
-	let downloadedBlob: Blob | undefined;
+	let downloadedBlob;
 	let clicked = false;
-	let revoked: string | undefined;
-	let revokeDelay: number | undefined;
+	let revoked;
+	let revokeDelay;
 	const document = {
-		createElement(tag: string) {
+		createElement(tag) {
 			assert.equal(tag, 'a');
 			return { href: '', download: '', click() { clicked = true; } };
 		}
-	} as unknown as Document;
+	};
 	const window = {
 		localStorage: storage,
 		Blob,
 		URL: {
-			createObjectURL(blob: Blob) {
+			createObjectURL(blob) {
 				downloadedBlob = blob;
 				return 'blob:local-usage';
 			},
-			revokeObjectURL(url: string) {
+			revokeObjectURL(url) {
 				revoked = url;
 			}
 		},
-		setTimeout(callback: () => void, delay: number) {
+		setTimeout(callback, delay) {
 			revokeDelay = delay;
 			callback();
 		}
-	} as unknown as Window & typeof globalThis;
+	};
 
 	downloadLocalUsageBundle(document, window, new Date('2026-12-01T12:00:00.000Z'));
 	assert.equal(clicked, true);
