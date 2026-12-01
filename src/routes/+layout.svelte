@@ -13,6 +13,7 @@
 	import { setupMobileViewTransitions } from '$lib/view-transitions';
 	import { persistUiTheme } from '$lib/ui-theme/apply';
 	import { persistLocale } from '$lib/i18n';
+	import { startLocalUsageTracking } from '$lib/local-usage.mjs';
 	import { getTheme } from '$lib/ui-theme/registry';
 	import MailboxLiveSync from '$lib/components/MailboxLiveSync.svelte';
 	import type { ThemeShellData } from '$lib/ui-theme/types';
@@ -55,6 +56,10 @@
 
 	$effect(() => {
 		if (data.user) persistUiTheme(data.uiTheme);
+	});
+
+	$effect(() => {
+		if (showShell) return startLocalUsageTracking({ document, window });
 	});
 
 	$effect(() => {

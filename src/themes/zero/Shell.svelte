@@ -274,7 +274,7 @@
 
 		{#if !settings}
 			<Tooltip text={t('nav.compose')} shortcut="C" side="right" enabled={collapsed && !mobileOpen} stretch>
-				<button type="button" class="z-compose" aria-label={t('nav.compose')} onclick={openCompose}>
+				<button type="button" class="z-compose" aria-label={t('nav.compose')} onclick={openCompose} data-local-usage-action="compose-open">
 					{#if collapsed && !mobileOpen}
 						<Icon name="PencilCompose" size={14} />
 					{:else}
@@ -311,6 +311,7 @@
 									href={item.href}
 									class="z-nav-link"
 									class:active={isActive(item.href)}
+									data-local-usage-action="mailbox-folder"
 									aria-label={collapsed && !mobileOpen ? item.label : undefined}
 								>
 									<Icon name={item.icon} size={16} />
@@ -337,6 +338,7 @@
 									href={`/inbox?label=${encodeURIComponent(label.id)}`}
 									class="z-nav-link"
 									class:active={isActive(`/inbox?label=${encodeURIComponent(label.id)}`)}
+									data-local-usage-action="mailbox-folder"
 									aria-label={collapsed && !mobileOpen ? label.name : undefined}
 								>
 									<span class="z-label-dot" style="background: {label.color}"></span>
@@ -387,13 +389,13 @@
 
 	<nav class="z-mobile-nav">
 		<Tooltip text={t('nav.inbox')} side="top">
-			<a href="/inbox" aria-label={t('nav.inbox')}><Icon name="Inbox" size={18} /></a>
+			<a href="/inbox" aria-label={t('nav.inbox')} data-local-usage-action="mailbox-folder"><Icon name="Inbox" size={18} /></a>
 		</Tooltip>
 		<Tooltip text={t('nav.compose')} side="top">
-			<button type="button" aria-label={t('nav.compose')} onclick={openCompose}><Icon name="PencilCompose" size={16} /></button>
+			<button type="button" aria-label={t('nav.compose')} onclick={openCompose} data-local-usage-action="compose-open"><Icon name="PencilCompose" size={16} /></button>
 		</Tooltip>
 		<Tooltip text={t('nav.sent')} side="top">
-			<a href="/sent" aria-label={t('nav.sent')}><Icon name="Plane2" size={18} /></a>
+			<a href="/sent" aria-label={t('nav.sent')} data-local-usage-action="mailbox-folder"><Icon name="Plane2" size={18} /></a>
 		</Tooltip>
 		<Tooltip text={t('nav.settings')} side="top">
 			<a href="/settings/general" aria-label={t('nav.settings')}><Icon name="SettingsGear" size={18} /></a>
