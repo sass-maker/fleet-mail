@@ -21,16 +21,20 @@ class MemoryStorage {
 
 class TestDocument {
 	listeners = new Map<string, Set<(event: any) => void>>();
-	addEventListener(type: string, listener: (event: any) => void) {
+	capture = new Map<string, boolean>();
+	addEventListener(type: string, listener: (event: any) => void, options?: boolean) {
 		const group = this.listeners.get(type) ?? new Set();
 		group.add(listener);
 		this.listeners.set(type, group);
+		this.capture.set(type, options === true);
 	}
-	removeEventListener(type: string, listener: (event: any) => void) {
+	removeEventListener(type: string, listener: (event: any) => void, options?: boolean) {
 		this.listeners.get(type)?.delete(listener);
+		this.capture.set(type, options === true);
 	}
 	dispatch(type: string, target: any, isTrusted = true, defaultPrevented = false) {
-		for (const listener of this.listeners.get(type) ?? []) listener({ type, target, isTrusted, defaultPrevented });
+		const event = { type, target, isTrusted, defaultPrevented };
+		for (const listener of this.listeners.get(type) ?? []) listener(event);
 	}
 }
 
@@ -117,7 +121,7 @@ test('retention keeps at most 32 inclusive UTC days and remains readable after 3
 	assert.equal(row.events.find((event) => event.name === 'domain-inbox.message-open')?.count, 30);
 });
 
-test('tracking accepts only trusted clicks and form submissions with fixed action categories', () => {
+test('tracking accepts trusted action clicks after propagation and form submissions', async () => {
 	const storage = new MemoryStorage();
 	const document = new TestDocument();
 	const window = { localStorage: storage, Element: TestElement } as unknown as Window & typeof globalThis;
@@ -132,11 +136,14 @@ test('tracking accepts only trusted clicks and form submissions with fixed actio
 	document.dispatch('click', new TestElement(null, 'SPAN', '', filterButton));
 	document.dispatch('click', markedTarget('send-attempt', 'FORM'));
 	document.dispatch('submit', markedTarget('send-attempt', 'FORM', 'private message body'));
+	await Promise.resolve();
 
 	const day = new Date().toISOString().slice(0, 10);
 	const stored = JSON.parse(storage.getItem(localUsageStorageKey)!);
 	assert.deepEqual(stored.days[day].actions, { 'message-open': 1, 'mail-filter': 1, 'send-attempt': 1 });
 	assert.doesNotMatch(storage.getItem(localUsageStorageKey)!, /secret search query|private message body/);
+	assert.equal(document.capture.get('click'), true);
+	assert.equal(document.capture.get('submit'), false);
 	stop();
 	assert.equal(document.listeners.get('click')?.size, 0);
 	assert.equal(document.listeners.get('submit')?.size, 0);
@@ -149,6 +156,7 @@ test('export creates only an explicit local download with the content-free bundl
 	let downloadedBlob: Blob | undefined;
 	let clicked = false;
 	let revoked: string | undefined;
+	let revokeDelay: number | undefined;
 	const document = {
 		createElement(tag: string) {
 			assert.equal(tag, 'a');
@@ -167,7 +175,8 @@ test('export creates only an explicit local download with the content-free bundl
 				revoked = url;
 			}
 		},
-		setTimeout(callback: () => void) {
+		setTimeout(callback: () => void, delay: number) {
+			revokeDelay = delay;
 			callback();
 		}
 	} as unknown as Window & typeof globalThis;
@@ -175,6 +184,7 @@ test('export creates only an explicit local download with the content-free bundl
 	downloadLocalUsageBundle(document, window, new Date('2026-12-01T12:00:00.000Z'));
 	assert.equal(clicked, true);
 	assert.equal(revoked, 'blob:local-usage');
+	assert.equal(revokeDelay, 1000);
 	assert.equal(downloadedBlob?.type.startsWith('application/json'), true);
 	const content = await downloadedBlob?.text();
 	assert.match(content ?? '', /domain-inbox\.local-workflows/);

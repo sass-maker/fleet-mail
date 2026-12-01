@@ -247,7 +247,6 @@ export function startLocalUsageTracking({ document, window }) {
 	/** @param {Event} event */
 	const record = (event) => {
 		if (!event.isTrusted || !(event.target instanceof window.Element)) return;
-		if (event.type === 'click' && event.defaultPrevented) return;
 		if (
 			event.type === 'click' &&
 			!event.target.closest('button, a, input, select, textarea, [role="button"], [role="tab"]')
@@ -258,13 +257,20 @@ export function startLocalUsageTracking({ document, window }) {
 		if (event.type === 'submit' && control.tagName !== 'FORM') return;
 		const action = control.getAttribute('data-local-usage-action');
 		if (typeof action !== 'string' || !ACTION_SET.has(action)) return;
+		if (event.type === 'click') {
+			if (control.tagName === 'FORM') return;
+			queueMicrotask(() => {
+				if (!event.defaultPrevented) recordLocalUsageAction(storage, action);
+			});
+			return;
+		}
 		recordLocalUsageAction(storage, action);
 	};
 
-	document.addEventListener('click', record);
+	document.addEventListener('click', record, true);
 	document.addEventListener('submit', record);
 	return () => {
-		document.removeEventListener('click', record);
+		document.removeEventListener('click', record, true);
 		document.removeEventListener('submit', record);
 	};
 }
@@ -289,7 +295,7 @@ export function downloadLocalUsageBundle(document, window, now = new Date()) {
 	link.href = href;
 	link.download = `fleet-mail-usage-${utcDay(now)}.json`;
 	link.click();
-	window.setTimeout(() => window.URL.revokeObjectURL(href), 0);
+	window.setTimeout(() => window.URL.revokeObjectURL(href), 1000);
 }
 
 export const localUsageStorageKey = STORAGE_KEY;
