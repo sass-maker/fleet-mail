@@ -389,13 +389,13 @@
 
 	<nav class="z-mobile-nav">
 		<Tooltip text={t('nav.inbox')} side="top">
-			<a href="/inbox" aria-label={t('nav.inbox')}><Icon name="Inbox" size={18} /></a>
+			<a href="/inbox" aria-label={t('nav.inbox')} data-local-usage-action="mailbox-folder"><Icon name="Inbox" size={18} /></a>
 		</Tooltip>
 		<Tooltip text={t('nav.compose')} side="top">
 			<button type="button" aria-label={t('nav.compose')} onclick={openCompose} data-local-usage-action="compose-open"><Icon name="PencilCompose" size={16} /></button>
 		</Tooltip>
 		<Tooltip text={t('nav.sent')} side="top">
-			<a href="/sent" aria-label={t('nav.sent')}><Icon name="Plane2" size={18} /></a>
+			<a href="/sent" aria-label={t('nav.sent')} data-local-usage-action="mailbox-folder"><Icon name="Plane2" size={18} /></a>
 		</Tooltip>
 		<Tooltip text={t('nav.settings')} side="top">
 			<a href="/settings/general" aria-label={t('nav.settings')}><Icon name="SettingsGear" size={18} /></a>

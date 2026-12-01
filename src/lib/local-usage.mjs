@@ -147,9 +147,13 @@ export function recordLocalUsageAction(storage, action, now = new Date()) {
 	row.actions[action] = Math.min(MAX_DAILY_ACTIONS, (row.actions[action] ?? 0) + 1);
 	state.days[day] = row;
 
-	const oldestDay = utcDay(Date.parse(current) - RETAIN_DAYS * DAY_MS);
+	const oldestDay = utcDay(Date.parse(`${day}T00:00:00.000Z`) - (RETAIN_DAYS - 1) * DAY_MS);
 	for (const storedDay of Object.keys(state.days)) {
-		if (storedDay < oldestDay) delete state.days[storedDay];
+		if (storedDay < oldestDay || storedDay > day) delete state.days[storedDay];
+	}
+	const remainingDays = Object.keys(state.days).sort();
+	for (const storedDay of remainingDays.slice(0, Math.max(0, remainingDays.length - RETAIN_DAYS))) {
+		delete state.days[storedDay];
 	}
 	return writeState(storage, state);
 }
@@ -243,6 +247,11 @@ export function startLocalUsageTracking({ document, window }) {
 	/** @param {Event} event */
 	const record = (event) => {
 		if (!event.isTrusted || !(event.target instanceof window.Element)) return;
+		if (event.type === 'click' && event.defaultPrevented) return;
+		if (
+			event.type === 'click' &&
+			!event.target.closest('button, a, input, select, textarea, [role="button"], [role="tab"]')
+		) return;
 		const control = event.target.closest('[data-local-usage-action]');
 		if (!control) return;
 		if (event.type === 'click' && control.tagName === 'FORM') return;
@@ -252,11 +261,11 @@ export function startLocalUsageTracking({ document, window }) {
 		recordLocalUsageAction(storage, action);
 	};
 
-	document.addEventListener('click', record, true);
-	document.addEventListener('submit', record, true);
+	document.addEventListener('click', record);
+	document.addEventListener('submit', record);
 	return () => {
-		document.removeEventListener('click', record, true);
-		document.removeEventListener('submit', record, true);
+		document.removeEventListener('click', record);
+		document.removeEventListener('submit', record);
 	};
 }
 

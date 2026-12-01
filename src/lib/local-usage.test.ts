@@ -29,27 +29,37 @@ class TestDocument {
 	removeEventListener(type: string, listener: (event: any) => void) {
 		this.listeners.get(type)?.delete(listener);
 	}
-	dispatch(type: string, target: any, isTrusted = true) {
-		for (const listener of this.listeners.get(type) ?? []) listener({ type, target, isTrusted });
+	dispatch(type: string, target: any, isTrusted = true, defaultPrevented = false) {
+		for (const listener of this.listeners.get(type) ?? []) listener({ type, target, isTrusted, defaultPrevented });
 	}
 }
 
 class TestElement {
 	constructor(
-		readonly action: string,
+		readonly action: string | null,
 		readonly tagName = 'BUTTON',
-		readonly value = 'private input'
+		readonly value = 'private input',
+		readonly parent: TestElement | null = null
 	) {}
 	getAttribute(name: string) {
 		return name === 'data-local-usage-action' ? this.action : null;
 	}
 	closest(selector: string) {
-		return selector === '[data-local-usage-action]' ? this : null;
+		let current: TestElement | null = this;
+		while (current) {
+			if (selector === '[data-local-usage-action]' && current.action) return current;
+			if (
+				selector === 'button, a, input, select, textarea, [role="button"], [role="tab"]' &&
+				['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(current.tagName)
+			) return current;
+			current = current.parent;
+		}
+		return null;
 	}
 }
 
-function markedTarget(action: string, tagName = 'BUTTON', value = 'private input') {
-	return new TestElement(action, tagName, value);
+function markedTarget(action: string, tagName = 'BUTTON', value = 'private input', parent: TestElement | null = null) {
+	return new TestElement(action, tagName, value, parent);
 }
 
 test('local usage bundle has an exact 30-day window and excludes the leading partial UTC day', () => {
@@ -91,20 +101,41 @@ test('new coverage is partial and malformed prior storage is never overwritten',
 	assert.equal(malformedRow.events, null);
 });
 
+test('retention keeps at most 32 inclusive UTC days and remains readable after 33 active days', () => {
+	const storage = new MemoryStorage();
+	const firstDay = Date.parse('2026-10-30T12:00:00.000Z');
+	for (let day = 0; day < 33; day += 1) {
+		recordLocalUsageAction(storage, 'message-open', firstDay + day * 24 * 60 * 60 * 1000);
+	}
+
+	const state = JSON.parse(storage.getItem(localUsageStorageKey)!);
+	assert.equal(Object.keys(state.days).length, 32);
+	assert.equal(Object.keys(state.days).includes('2026-10-30'), false);
+	const row = buildLocalUsageBundle(storage, new Date('2026-12-01T12:00:00.000Z')).usage.records['domain-inbox'];
+	assert.ok(row.events);
+	assert.equal(row.proxy.count, 1);
+	assert.equal(row.events.find((event) => event.name === 'domain-inbox.message-open')?.count, 30);
+});
+
 test('tracking accepts only trusted clicks and form submissions with fixed action categories', () => {
 	const storage = new MemoryStorage();
 	const document = new TestDocument();
 	const window = { localStorage: storage, Element: TestElement } as unknown as Window & typeof globalThis;
 	const stop = startLocalUsageTracking({ document: document as unknown as Document, window });
 	document.dispatch('click', markedTarget('message-open', 'BUTTON', 'secret search query'));
+	document.dispatch('click', markedTarget('message-open'), true, true);
 	document.dispatch('click', markedTarget('message-open'), false);
 	document.dispatch('click', markedTarget('private input', 'BUTTON'));
+	document.dispatch('click', markedTarget('mail-filter', 'DIV'));
+	const filterContainer = markedTarget('mail-filter', 'DIV');
+	const filterButton = new TestElement(null, 'BUTTON', '', filterContainer);
+	document.dispatch('click', new TestElement(null, 'SPAN', '', filterButton));
 	document.dispatch('click', markedTarget('send-attempt', 'FORM'));
 	document.dispatch('submit', markedTarget('send-attempt', 'FORM', 'private message body'));
 
 	const day = new Date().toISOString().slice(0, 10);
 	const stored = JSON.parse(storage.getItem(localUsageStorageKey)!);
-	assert.deepEqual(stored.days[day].actions, { 'message-open': 1, 'send-attempt': 1 });
+	assert.deepEqual(stored.days[day].actions, { 'message-open': 1, 'mail-filter': 1, 'send-attempt': 1 });
 	assert.doesNotMatch(storage.getItem(localUsageStorageKey)!, /secret search query|private message body/);
 	stop();
 	assert.equal(document.listeners.get('click')?.size, 0);
