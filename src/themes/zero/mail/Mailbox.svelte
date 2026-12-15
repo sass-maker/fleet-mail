@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { recordLocalUsageShortcut } from '$lib/local-usage.mjs';
 	import { untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -147,13 +148,14 @@
 		await invalidateAll();
 	}
 
-	function onRowClick(thread: ThreadSummary, event: MouseEvent) {
+	function onRowClick(thread: ThreadSummary, event: MouseEvent | KeyboardEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) {
 			selected = selected.includes(thread.thread_id)
 				? selected.filter((id) => id !== thread.thread_id)
 				: [...selected, thread.thread_id];
 			return;
 		}
+		if (event instanceof KeyboardEvent) recordLocalUsageShortcut(event, 'message-open');
 		if (thread.is_draft) {
 			const url = new URL($page.url);
 			url.searchParams.set('compose', '1');
@@ -182,6 +184,11 @@
 				: [];
 		if (ids.length === 0) return;
 
+		if (['e', 'd', 'Backspace', 's', 'u'].includes(event.key) || (event.key === 'r' && !threadId)) {
+			recordLocalUsageShortcut(event, 'mail-organize');
+		} else if (['1', '2', '3'].includes(event.key)) {
+			recordLocalUsageShortcut(event, 'mail-filter');
+		}
 		if (event.key === 'e') {
 			event.preventDefault();
 			if (view === 'spam') void act('unspam', ids);
@@ -226,7 +233,7 @@
 					</button>
 				</Tooltip>
 				<Tooltip text={t('common.search')} shortcut={isMac ? '⌘K' : 'Ctrl+K'} grow>
-					<button type="button" class="z-search" onclick={openPalette}>
+					<button type="button" class="z-search" onclick={openPalette} data-local-usage-action="mail-filter">
 						<Icon name="Search" size={16} />
 						<span class="z-search-label">{t('common.search')}</span>
 						<kbd>
@@ -279,7 +286,7 @@
 		</div>
 
 		{#if showCategoryTabs}
-			<nav class="z-category-tabs" aria-label={t('nav.inbox')}>
+			<nav class="z-category-tabs" aria-label={t('nav.inbox')} data-local-usage-action="mail-filter">
 				{#each INBOX_CATEGORIES as category (category)}
 					{@const unread = counts ? categoryUnread(counts, category) : 0}
 					<button
@@ -297,7 +304,7 @@
 			</nav>
 		{/if}
 
-		<div class="z-chips">
+		<div class="z-chips" data-local-usage-action="mail-filter">
 			<button type="button" class="z-chip" class:active={chip === 'all'} data-chip="all" onclick={() => setChip('all')}>
 				{t('mailbox.allMailChip')}
 			</button>
@@ -319,7 +326,7 @@
 			>
 				{t('nav.starred')}
 			</button>
-			<div class="z-domain-filter">
+			<div class="z-domain-filter" data-local-usage-action="mail-filter">
 				<DomainSwitcher domains={$page.data.domains ?? []} activeDomainId={$page.data.activeDomainId ?? null} alignEnd />
 			</div>
 		</div>
@@ -342,6 +349,7 @@
 					{@const name = participantName(thread.participants, view, $page.data.locale)}
 					<div
 						class="z-row"
+						data-local-usage-action="message-open"
 						class:selected={thread.latest_id === threadId || selected.includes(thread.thread_id)}
 						class:unread={!thread.is_read}
 						class:read={thread.is_read}
@@ -349,13 +357,14 @@
 						tabindex="0"
 						onclick={(event) => onRowClick(thread, event)}
 						onkeydown={(event) => {
-							if (event.key === 'Enter') onRowClick(thread, event as unknown as MouseEvent);
+							if (event.key === 'Enter') onRowClick(thread, event);
 						}}
 					>
 						<div class="z-row-hover">
 							<Tooltip text={thread.is_starred ? t('mailbox.unstar') : t('mailbox.star')}>
 								<button
 									type="button"
+									data-local-usage-action="mail-organize"
 									aria-label={thread.is_starred ? t('mailbox.unstar') : t('mailbox.star')}
 									onclick={(event) => {
 										event.stopPropagation();
@@ -368,6 +377,7 @@
 							<Tooltip text={view === 'spam' ? t('mailbox.notSpam') : view === 'archive' ? t('mailbox.moveToInbox') : t('nav.archive')}>
 								<button
 									type="button"
+									data-local-usage-action="mail-organize"
 									aria-label={view === 'spam' ? t('mailbox.notSpam') : view === 'archive' ? t('mailbox.moveToInbox') : t('nav.archive')}
 									onclick={(event) => {
 										event.stopPropagation();
@@ -383,6 +393,7 @@
 							<Tooltip text={view === 'trash' ? t('mailbox.restore') : t('nav.bin')}>
 								<button
 									type="button"
+									data-local-usage-action="mail-organize"
 									class="danger"
 									aria-label={view === 'trash' ? t('mailbox.restore') : t('nav.bin')}
 									onclick={(event) => {

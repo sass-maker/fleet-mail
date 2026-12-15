@@ -81,7 +81,7 @@
 		</a>
 	</div>
 
-	<a href="/compose" class="new-message" title={t('nav.compose')} aria-label={t('nav.compose')}>
+	<a href="/compose" class="new-message" title={t('nav.compose')} aria-label={t('nav.compose')} data-local-usage-action="compose-open">
 		<Icon name="pencil-line" size={collapsed ? 18 : 16} />
 		{#if !collapsed}<span>{t('nav.compose')}</span>{/if}
 	</a>
@@ -91,6 +91,7 @@
 			<a
 				href={item.href}
 				class="nav-link"
+				data-local-usage-action="mailbox-folder"
 				class:active={isActive(item.href)}
 				title={collapsed ? item.label : undefined}
 			>
@@ -117,6 +118,7 @@
 					<a
 						href={`/inbox?label=${encodeURIComponent(label.id)}`}
 						class="nav-link"
+						data-local-usage-action="mailbox-folder"
 						class:active={isActive(`/inbox?label=${encodeURIComponent(label.id)}`)}
 						title={collapsed ? label.name : undefined}
 					>

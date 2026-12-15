@@ -141,7 +141,7 @@
 	<title>{draftId ? t('compose.draftTitle', { app: APP_NAME }) : t('compose.title', { app: APP_NAME })}</title>
 </svelte:head>
 
-<form class="compose-page" onsubmit={submit}>
+<form class="compose-page" onsubmit={submit} data-local-usage-action="send-attempt">
 	<header class="compose-mobile-bar">
 		<button
 			type="button"

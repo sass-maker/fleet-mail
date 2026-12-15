@@ -96,6 +96,7 @@
 		<a
 			href={tab.href}
 			class="tab"
+			data-local-usage-action="mailbox-folder"
 			class:active={isTabActive(tab.href)}
 			aria-current={isTabActive(tab.href) ? 'page' : undefined}
 			onclick={() => haptic(8)}
@@ -135,6 +136,7 @@
 <a
 	href="/compose"
 	class="compose-fab"
+	data-local-usage-action="compose-open"
 	class:hidden={moreOpen || !showFab}
 	aria-label={t('nav.compose')}
 	onclick={() => haptic(8)}
@@ -155,7 +157,7 @@
 	>
 		<div class="sheet-handle" aria-hidden="true"></div>
 		<nav class="sheet-nav">
-			<a href="/drafts" class="sheet-link" class:active={$page.url.pathname === '/drafts'}>
+			<a href="/drafts" class="sheet-link" class:active={$page.url.pathname === '/drafts'} data-local-usage-action="mailbox-folder">
 				<Icon name="draft-line" size={20} />
 				<span>{t('nav.drafts')}</span>
 				{#if counts.drafts}
@@ -165,6 +167,7 @@
 			<a
 				href="/inbox?view=archive"
 				class="sheet-link"
+					data-local-usage-action="mailbox-folder"
 				class:active={$page.url.pathname === '/archive' || $page.url.searchParams.get('view') === 'archive'}
 			>
 				<Icon name="archive-line" size={20} />
@@ -173,14 +176,14 @@
 					<span class="sheet-count">{counts.archive}</span>
 				{/if}
 			</a>
-			<a href="/spam" class="sheet-link" class:active={$page.url.pathname === '/spam'}>
+			<a href="/spam" class="sheet-link" class:active={$page.url.pathname === '/spam'} data-local-usage-action="mailbox-folder">
 				<Icon name="spam-2-line" size={20} />
 				<span>{t('nav.spam')}</span>
 				{#if counts.spam}
 					<span class="sheet-count">{counts.spam}</span>
 				{/if}
 			</a>
-			<a href="/trash" class="sheet-link" class:active={$page.url.pathname === '/trash'}>
+			<a href="/trash" class="sheet-link" class:active={$page.url.pathname === '/trash'} data-local-usage-action="mailbox-folder">
 				<Icon name="delete-bin-line" size={20} />
 				<span>{t('nav.trash')}</span>
 				{#if counts.trash}
@@ -192,6 +195,7 @@
 					<a
 						href={`/inbox?label=${encodeURIComponent(label.id)}`}
 						class="sheet-link"
+									data-local-usage-action="mailbox-folder"
 						class:active={$page.url.searchParams.get('label') === label.id}
 					>
 						<Icon name="price-tag-3-line" size={20} />

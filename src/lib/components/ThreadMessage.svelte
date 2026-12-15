@@ -163,7 +163,7 @@
 		/>
 
 		<div class="message-actions">
-			<button type="button" class="btn-ghost" onclick={onForward}>
+			<button type="button" class="btn-ghost" onclick={onForward} data-local-usage-action="reply-or-forward">
 				<Icon name="share-forward-line" size={14} />
 				{t('thread.forward')}
 			</button>

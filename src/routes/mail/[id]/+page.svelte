@@ -533,7 +533,7 @@
 	</article>
 
 	{#if forwardOpen}
-		<form class="reply-section" onsubmit={sendForward}>
+		<form class="reply-section" onsubmit={sendForward} data-local-usage-action="send-attempt">
 			<p class="forward-context">
 				{forwardTarget?.kind === 'thread'
 					? t('thread.forwardingAll', { count: forwardedMessages.length })
@@ -591,7 +591,7 @@
 			{/if}
 		</form>
 	{:else if replyOpen}
-		<form class="reply-section" onsubmit={sendReply}>
+		<form class="reply-section" onsubmit={sendReply} data-local-usage-action="send-attempt">
 			<p class="reply-to">
 				{t('thread.replyingTo')}
 				<strong>

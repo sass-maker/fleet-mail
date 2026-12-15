@@ -88,7 +88,7 @@
 </script>
 
 <header class="topbar">
-	<form class="search" onsubmit={submitSearch} role="search">
+	<form class="search" onsubmit={submitSearch} role="search" data-local-usage-action="mail-filter">
 		<Icon name="search-line" size={16} />
 		<input
 			type="search"
