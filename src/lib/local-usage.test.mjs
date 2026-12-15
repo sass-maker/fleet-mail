@@ -7,6 +7,7 @@ import {
 	initializeLocalUsage,
 	localUsageStorageKey,
 	recordLocalUsageAction,
+	recordLocalUsageShortcut,
 	startLocalUsageTracking
 } from './local-usage.mjs';
 
@@ -133,6 +134,22 @@ test('retention keeps at most 32 inclusive UTC days and remains readable after 3
 	assert.ok(row.events);
 	assert.equal(row.proxy.count, 1);
 	assert.equal(row.events.find((event) => event.name === 'domain-inbox.message-open')?.count, 30);
+});
+
+test('shortcuts record only trusted fixed categories in the active window', () => {
+	const storage = new MemoryStorage();
+	const document = new TestDocument();
+	const window = { localStorage: storage, Element: TestElement, setTimeout };
+	const event = { type: 'keydown', isTrusted: true, view: window, get key() { throw Error('unexpected key read'); } };
+	const stop = startLocalUsageTracking({ document, window });
+	recordLocalUsageShortcut({ type: 'keydown', view: window, isTrusted: false }, 'message-open');
+	recordLocalUsageShortcut(event, 'private input');
+	recordLocalUsageShortcut(event, 'send-attempt');
+	recordLocalUsageShortcut(event, 'mail-filter');
+	stop();
+	recordLocalUsageShortcut(event, 'compose-open');
+	const state = JSON.parse(storage.getItem(localUsageStorageKey));
+	assert.deepEqual(Object.values(state.days).map((row) => row.actions), [{ 'send-attempt': 1, 'mail-filter': 1 }]);
 });
 
 test('tracking accepts trusted action clicks after propagation and form submissions', async () => {

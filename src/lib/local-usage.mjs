@@ -15,6 +15,15 @@ const ACTIONS = Object.freeze([
 ]);
 const ACTION_SET = new Set(ACTIONS);
 const ignoredClicks = new WeakSet();
+/** @type {WeakMap<Window, UsageStorage>} */
+const activeWindows = new WeakMap();
+
+/** @param {KeyboardEvent} event @param {string} action */
+export function recordLocalUsageShortcut(event, action) {
+	if (!event.isTrusted || !event.view || event.type !== 'keydown') return;
+	const storage = activeWindows.get(event.view);
+	if (storage) recordLocalUsageAction(storage, action);
+}
 
 /** @typedef {typeof ACTIONS[number]} UsageAction */
 /** @typedef {Date | string | number} TimeValue */
@@ -277,9 +286,11 @@ export function startLocalUsageTracking({ document, window }) {
 		recordLocalUsageAction(storage, action);
 	};
 
+	activeWindows.set(window, storage);
 	document.addEventListener('click', record, true);
 	document.addEventListener('submit', record);
 	return () => {
+		activeWindows.delete(window);
 		document.removeEventListener('click', record, true);
 		document.removeEventListener('submit', record);
 	};

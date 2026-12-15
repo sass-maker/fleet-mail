@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { recordLocalUsageShortcut } from '$lib/local-usage.mjs';
 	import { untrack } from 'svelte';
 	import { page } from '$app/stores';
 	import { invalidateAll } from '$app/navigation';
@@ -350,10 +351,12 @@
 		) {
 			if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && replyOpen) {
 				event.preventDefault();
+				recordLocalUsageShortcut(event, 'send-attempt');
 				void sendReply();
 			}
 			return;
 		}
+		if (['r', 'a', 'f'].includes(event.key)) recordLocalUsageShortcut(event, 'reply-or-forward');
 		if (event.key === 'r') startReply('reply', latest);
 		if (event.key === 'a') startReply('replyAll', latest);
 		if (event.key === 'f') startReply('forward', latest);
@@ -770,6 +773,7 @@
 			{#if replyOpen}
 				<form
 					class="z-reply"
+					data-local-usage-action="send-attempt"
 					onsubmit={(event) => {
 						event.preventDefault();
 						void sendReply();

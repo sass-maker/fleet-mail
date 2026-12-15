@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { recordLocalUsageShortcut } from '$lib/local-usage.mjs';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { logoutAccount } from '$lib/account-switch';
@@ -213,6 +214,7 @@
 
 		if (event.key === 'c' && !event.metaKey && !event.ctrlKey) {
 			event.preventDefault();
+			recordLocalUsageShortcut(event, 'compose-open');
 			openCompose();
 			return;
 		}
@@ -237,6 +239,7 @@
 			chord = '';
 			if (href) {
 				event.preventDefault();
+				if (href !== '/settings/general') recordLocalUsageShortcut(event, 'mailbox-folder');
 				void goto(href);
 			}
 			return;

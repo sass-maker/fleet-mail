@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { recordLocalUsageShortcut } from '$lib/local-usage.mjs';
 	import { untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -147,13 +148,14 @@
 		await invalidateAll();
 	}
 
-	function onRowClick(thread: ThreadSummary, event: MouseEvent) {
+	function onRowClick(thread: ThreadSummary, event: MouseEvent | KeyboardEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) {
 			selected = selected.includes(thread.thread_id)
 				? selected.filter((id) => id !== thread.thread_id)
 				: [...selected, thread.thread_id];
 			return;
 		}
+		if (event instanceof KeyboardEvent) recordLocalUsageShortcut(event, 'message-open');
 		if (thread.is_draft) {
 			const url = new URL($page.url);
 			url.searchParams.set('compose', '1');
@@ -182,6 +184,11 @@
 				: [];
 		if (ids.length === 0) return;
 
+		if (['e', 'd', 'Backspace', 's', 'u'].includes(event.key) || (event.key === 'r' && !threadId)) {
+			recordLocalUsageShortcut(event, 'mail-organize');
+		} else if (['1', '2', '3'].includes(event.key)) {
+			recordLocalUsageShortcut(event, 'mail-filter');
+		}
 		if (event.key === 'e') {
 			event.preventDefault();
 			if (view === 'spam') void act('unspam', ids);
@@ -350,7 +357,7 @@
 						tabindex="0"
 						onclick={(event) => onRowClick(thread, event)}
 						onkeydown={(event) => {
-							if (event.key === 'Enter') onRowClick(thread, event as unknown as MouseEvent);
+							if (event.key === 'Enter') onRowClick(thread, event);
 						}}
 					>
 						<div class="z-row-hover">
