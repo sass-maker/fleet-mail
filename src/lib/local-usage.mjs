@@ -262,6 +262,7 @@ export function startLocalUsageTracking({ document, window }) {
 		return () => {};
 	}
 	initializeLocalUsage(storage);
+	let active = true;
 
 	/** @param {Event} event */
 	const record = (event) => {
@@ -279,7 +280,7 @@ export function startLocalUsageTracking({ document, window }) {
 		if (event.type === 'click') {
 			if (control.tagName === 'FORM') return;
 			window.setTimeout(() => {
-				if (!ignoredClicks.has(event)) recordLocalUsageAction(storage, action);
+				if (active && !ignoredClicks.has(event)) recordLocalUsageAction(storage, action);
 			}, 0);
 			return;
 		}
@@ -290,6 +291,7 @@ export function startLocalUsageTracking({ document, window }) {
 	document.addEventListener('click', record, true);
 	document.addEventListener('submit', record);
 	return () => {
+		active = false;
 		activeWindows.delete(window);
 		document.removeEventListener('click', record, true);
 		document.removeEventListener('submit', record);

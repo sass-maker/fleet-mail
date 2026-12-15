@@ -152,6 +152,19 @@ test('shortcuts record only trusted fixed categories in the active window', () =
 	assert.deepEqual(Object.values(state.days).map((row) => row.actions), [{ 'send-attempt': 1, 'mail-filter': 1 }]);
 });
 
+test('a pending click cannot write after shutdown or after tracking restarts', async () => {
+	const storage = new MemoryStorage();
+	const document = new TestDocument();
+	const window = { localStorage: storage, Element: TestElement, setTimeout };
+	const stop = startLocalUsageTracking({ document, window });
+	document.dispatch('click', markedTarget('message-open'));
+	stop();
+	const restart = startLocalUsageTracking({ document, window });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.deepEqual(JSON.parse(storage.getItem(localUsageStorageKey)).days, {});
+	restart();
+});
+
 test('tracking accepts trusted action clicks after propagation and form submissions', async () => {
 	const storage = new MemoryStorage();
 	const document = new TestDocument();
