@@ -13,9 +13,14 @@ const env = {
 	ASSETS: { fetch: async () => new Response('Missing asset', { status: 404 }) }
 };
 
-mock.module('cloudflare:workers', () => ({ env }));
+mock.module('cloudflare:workers', () => ({
+	env,
+	WorkerEntrypoint: class {
+		constructor(_context: unknown, readonly env: unknown) {}
+	}
+}));
 globalThis.caches = { default: { match: async () => undefined, put: async () => {} } } as unknown as CacheStorage;
-const { default: worker } = await import('../src/worker');
+const { default: worker, FleetMailUsageAggregate } = await import('../src/worker');
 const context = { waitUntil() {}, passThroughOnException() {} };
 const send = (request: Request) => worker.fetch(request, env as unknown as Env, context as never);
 const form = (path: string, params: Record<string, string>, headers: HeadersInit = {}) => {
@@ -24,6 +29,21 @@ const form = (path: string, params: Record<string, string>, headers: HeadersInit
 	return new Request(`${origin}${path}`, { method: 'POST', headers: requestHeaders,
 		body: new URLSearchParams(params).toString() });
 };
+
+test('production wrapper exposes only a fixed content-free aggregate on the named RPC class', async () => {
+	const aggregate = new FleetMailUsageAggregate(context as never, env as unknown as Env);
+	const empty = await aggregate.read();
+	assert.equal(empty.count, null);
+	assert.equal(empty.actionEvents, 0);
+	sqlite.query('INSERT INTO fleet_mail_usage_daily VALUES (?, 2, 1)').run(Math.floor(Date.now() / 86400000));
+	const result = await aggregate.read();
+	assert.equal(result.count, 1);
+	assert.equal(result.actionEvents, 3);
+	assert.equal(result.webActionEvents, 2);
+	assert.equal(result.mcpActionEvents, 1);
+	assert.equal((await aggregate.read('SELECT * FROM emails')).count, null);
+	assert.equal((await send(new Request(`${origin}/api/fleet-mail-usage`))).status, 403);
+});
 
 test('production worker accepts no-Origin form token exchange, refresh and revocation', async () => {
 	const redirectUri = 'https://chatgpt.com/connector_platform/oauth/callback';

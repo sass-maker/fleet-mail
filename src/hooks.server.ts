@@ -1,4 +1,5 @@
 import { redirect, type Handle } from '@sveltejs/kit';
+import { isFleetMailWebWorkflow, scheduleFleetMailUsage } from '$lib/server/fleet-mail-usage';
 import { authorizeApiRequest, canAccessDuringFirstLogin } from '$lib/server/api-access';
 import { getUserByApiToken, readBearerToken } from '$lib/server/api-tokens';
 import { getUserByOAuthToken } from '$lib/server/oauth';
@@ -300,7 +301,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 			return jsonError(access.error, access.status);
 		}
 
-		return render(event, resolve);
+		const response = await render(event, resolve);
+		if (accessOwner && response.ok && isFleetMailWebWorkflow(
+			event.route.id, event.request.method, event.request.headers.get('x-fleet-mail-workflow') === 'thread-open'
+		)) {
+			scheduleFleetMailUsage(event.platform, 'web');
+		}
+		return response;
 	}
 
 	if (db && event.locals.user && !event.locals.user.must_change_password) {

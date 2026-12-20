@@ -95,7 +95,7 @@
 
 		const load = (resetUi: boolean) => {
 			if (resetUi) loading = true;
-			return fetch(`/api/mail/${current}`)
+			return fetch(`/api/mail/${current}`, resetUi ? { headers: { 'x-fleet-mail-workflow': 'thread-open' } } : undefined)
 				.then(async (response) => {
 					const body = (await response.json()) as ThreadPayload & { error?: string };
 					if (cancelled) return;

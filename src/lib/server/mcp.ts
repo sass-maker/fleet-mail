@@ -51,6 +51,8 @@ export type McpContext = {
 	origin: string;
 	/** Instance limits on sending with a token; see send-policy.ts. */
 	sendPolicy: ApiSendPolicy;
+	/** Optional content-free counter for selected accepted commands. */
+	onWorkflow?: () => void;
 };
 
 const views = ['inbox', 'archive', 'starred', 'drafts', 'sent', 'trash', 'spam'] as const;
@@ -74,6 +76,12 @@ function textResult(value: unknown, isError = false): ToolResult {
 		content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
 		...(isError ? { isError: true } : {})
 	};
+}
+
+function workflowResult(ctx: McpContext, value: unknown): ToolResult {
+	const result = textResult(value);
+	ctx.onWorkflow?.();
+	return result;
 }
 
 const UNTRUSTED_CONTENT =
@@ -238,7 +246,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 			},
 			async ({ q, view, category, page }) => {
 				try {
-					return textResult(
+					return workflowResult(ctx,
 						await listMailbox(ctx.db, ctx.user.id, {
 							view: (view ?? 'inbox') as MailboxView,
 							category: category ?? null,
@@ -267,7 +275,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 					const thread = await loadThread(ctx, id);
 					if (!thread) return textResult(`No message or thread with id ${id}`, true);
 					if (markRead !== false) await markThreadRead(ctx.db, ctx.user.id, thread.email);
-					return textResult({
+					return workflowResult(ctx, {
 						threadId: thread.threadId,
 						subject: thread.subject,
 						messages: thread.messages.map((message) => compactMessage(message, ctx.origin))
@@ -350,7 +358,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 						ctx.user,
 						{ ...input, idempotencyKey: idempotency_key, apiPolicy: ctx.sendPolicy }
 					);
-					return textResult({ ok: true, id: emailId, from: from.address });
+					return workflowResult(ctx, { ok: true, id: emailId, from: from.address });
 				} catch (error) {
 					return fail(error);
 				}
@@ -415,7 +423,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 							apiPolicy: ctx.sendPolicy
 						}
 					);
-					return textResult({ ok: true, id: emailId, from: from.address, to: recipient, subject });
+					return workflowResult(ctx, { ok: true, id: emailId, from: from.address, to: recipient, subject });
 				} catch (error) {
 					return fail(error);
 				}
@@ -463,7 +471,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 					if (changed === 0) return textResult(`No message or thread with id ${id}`, true);
 					if (spam === true) await rememberSenders(ctx.db, ctx.user.id, ids, 'spam');
 					if (spam === false) await rememberSenders(ctx.db, ctx.user.id, ids, 'safe');
-					return textResult({ ok: true, messages_changed: changed });
+					return workflowResult(ctx, { ok: true, messages_changed: changed });
 				} catch (error) {
 					return fail(error);
 				}
@@ -486,7 +494,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 					if (ids.length === 0) return textResult(`No message or thread with id ${id}`, true);
 					await setThreadLabels(ctx.db, ctx.user.id, ids, labelIds);
 					await bumpMailboxEpoch(ctx.db, ctx.user.id);
-					return textResult({ ok: true, messages_changed: ids.length });
+					return workflowResult(ctx, { ok: true, messages_changed: ids.length });
 				} catch (error) {
 					return fail(error);
 				}
