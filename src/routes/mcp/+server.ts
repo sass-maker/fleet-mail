@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { RequestHandler } from '@sveltejs/kit';
 import { readBearerToken } from '$lib/server/api-tokens';
 import { getEmailProvider } from '$lib/server/context';
+import { scheduleFleetMailUsage } from '$lib/server/fleet-mail-usage';
 import { handleMcpRequest } from '$lib/server/mcp';
 import { bearerChallenge, getUserByOAuthToken, mcpResourceUri } from '$lib/server/oauth';
 import { isOwnerMcpUser, ownerMcpOrigin } from '$lib/server/owner-access';
@@ -51,7 +52,8 @@ export const POST: RequestHandler = async (event) => {
 		user: auth.user,
 		scopes: auth.scopes,
 		origin: auth.origin,
-		sendPolicy: apiSendPolicy(platform?.env)
+		sendPolicy: apiSendPolicy(platform?.env),
+		onWorkflow: () => scheduleFleetMailUsage(platform, 'mcp')
 	});
 };
 

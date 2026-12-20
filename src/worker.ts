@@ -1,3 +1,5 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { readFleetMailUsage } from './lib/server/fleet-mail-usage';
 import type { ExecutionContext } from '@cloudflare/workers-types';
 import { prepareOAuthFormRequest } from './lib/server/oauth-form-request';
 import {
@@ -14,6 +16,13 @@ type SvelteKitWorker = {
 };
 
 const svelteApp = sveltekit as SvelteKitWorker;
+
+/** Named same-account RPC entrypoint. No public fetch route or mailbox data. */
+export class FleetMailUsageAggregate extends WorkerEntrypoint<Env> {
+	read(...args: unknown[]) {
+		return readFleetMailUsage(this.env.DB, args);
+	}
+}
 
 /**
  * SvelteKit's generated Worker is fetch-only. This wrapper keeps HTTP on

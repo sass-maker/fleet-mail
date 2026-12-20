@@ -45,6 +45,6 @@ await rename(generated, sveltekit);
 await writeFile(
 	generated,
 	`/* ${MARKER} */
-export { default } from '../../src/worker.ts';
+export { default, FleetMailUsageAggregate } from '../../src/worker.ts';
 `
 );

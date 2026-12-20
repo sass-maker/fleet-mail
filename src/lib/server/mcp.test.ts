@@ -35,6 +35,7 @@ async function connect(options: { sendEnabled?: boolean; scopes?: string[] } = {
 	insert.run('m1', user.id, '2026-09-01 10:00:00');
 
 	const sent: OutboundMailInput[] = [];
+	let workflows = 0;
 	const provider = {
 		kind: 'cloudflare',
 		async send(input: OutboundMailInput) {
@@ -50,7 +51,8 @@ async function connect(options: { sendEnabled?: boolean; scopes?: string[] } = {
 		user,
 		scopes: options.scopes ?? ['mail:read', 'mail:send'],
 		origin: 'https://mail.example.com',
-		sendPolicy: { enabled: options.sendEnabled ?? true, dailyLimit: 100 }
+		sendPolicy: { enabled: options.sendEnabled ?? true, dailyLimit: 100 },
+		onWorkflow: () => { workflows++; }
 	});
 	const client = new Client({ name: 'test', version: '1.0.0' });
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -73,10 +75,21 @@ async function connect(options: { sendEnabled?: boolean; scopes?: string[] } = {
 				 VALUES (?, ?, 'outbound', 'ada@example.com', 'sam@other.test', 'Re: Plans', 'm1', ?)`
 			)
 			.run(id, user.id, at);
-	return { client, call, sent, addInbound, addOutbound };
+	return { client, call, sent, addInbound, addOutbound, workflowCount: () => workflows };
 }
 
 describe('hosted MCP tools', () => {
+	test('only selected successful owner workflow commands increment usage', async () => {
+		const { client, call, workflowCount } = await connect();
+		await client.listTools();
+		await call('whoami', {});
+		await call('list_threads', {});
+		await call('get_thread', { id: 'missing' });
+		assert.equal(workflowCount(), 0);
+		assert.equal((await call('search_mail', { q: 'Plans' })).isError, false);
+		assert.equal((await call('get_thread', { id: 'm1', markRead: false })).isError, false);
+		assert.equal(workflowCount(), 2);
+	});
 	test('marks read tools read-only and send tools as irreversible', async () => {
 		const { client } = await connect();
 		const { tools } = await client.listTools();
