@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'bun:test';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createTestDb, insertTestUser } from '../src/lib/server/test-db';
 import { issueAuthorizationCode, registerClient } from '../src/lib/server/oauth';
 
@@ -20,8 +21,13 @@ mock.module('cloudflare:workers', () => ({
 	}
 }));
 globalThis.caches = { default: { match: async () => undefined, put: async () => {} } } as unknown as CacheStorage;
-const { default: worker, FleetMailUsageAggregate } = await import('../src/worker');
-const context = { waitUntil() {}, passThroughOnException() {} };
+// Load the exact generated entrypoint used by Wrangler, even when its source
+// is absent during the pre-build type check.
+const { default: worker, FleetMailUsageAggregate } = await import(
+	new URL('../.svelte-kit/cloudflare/_worker.js', import.meta.url).href
+) as typeof import('../src/worker');
+const pending: Promise<unknown>[] = [];
+const context = { waitUntil(promise: Promise<unknown>) { pending.push(promise); }, passThroughOnException() {} };
 const send = (request: Request) => worker.fetch(request, env as unknown as Env, context as never);
 const form = (path: string, params: Record<string, string>, headers: HeadersInit = {}) => {
 	const requestHeaders = new Headers(headers);
@@ -35,14 +41,73 @@ test('production wrapper exposes only a fixed content-free aggregate on the name
 	const empty = await aggregate.read();
 	assert.equal(empty.count, null);
 	assert.equal(empty.actionEvents, 0);
-	sqlite.query('INSERT INTO fleet_mail_usage_daily VALUES (?, 2, 1)').run(Math.floor(Date.now() / 86400000));
-	const result = await aggregate.read();
-	assert.equal(result.count, 1);
-	assert.equal(result.actionEvents, 3);
-	assert.equal(result.webActionEvents, 2);
-	assert.equal(result.mcpActionEvents, 1);
-	assert.equal((await aggregate.read('SELECT * FROM emails')).count, null);
-	assert.equal((await send(new Request(`${origin}/api/fleet-mail-usage`))).status, 403);
+
+	sqlite.query(`INSERT INTO domains (id, name) VALUES ('fixture-domain', 'example.com')`).run();
+	sqlite.query(`INSERT INTO addresses (id, user_id, domain_id, address, is_default)
+		VALUES ('fixture-address', 'owner', 'fixture-domain', 'owner@example.com', 1)`).run();
+	sqlite.query(`INSERT INTO emails (id, user_id, direction, from_addr, to_addr, subject, thread_id, created_at)
+		VALUES ('fixture-message', 'owner', 'inbound', 'sender@example.org', 'owner@example.com', 'Fixture', 'fixture-message', '2026-01-01 00:00:00')`).run();
+
+	const redirectUri = 'https://chatgpt.com/connector_platform/oauth/callback';
+	const client = await registerClient(db, { client_name: 'Usage fixture', redirect_uris: [redirectUri] });
+	const code = await issueAuthorizationCode(db, {
+		client_id: client.client_id, user_id: 'owner', scope: ['mail:read'], resource: `${origin}/mcp`, redirect_uri: redirectUri,
+		code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+	});
+	const exchange = await send(form('/oauth/token', { grant_type: 'authorization_code', client_id: client.client_id,
+		code, redirect_uri: redirectUri, resource: `${origin}/mcp`, code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk' }));
+	assert.equal(exchange.status, 200);
+	const tokens = await exchange.json() as { access_token: string };
+	const toolCall = async (name: string, args: Record<string, unknown>) => {
+		const response = await send(new Request(`${origin}/mcp`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${tokens.access_token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+		}));
+		assert.equal(response.status, 200);
+		return await response.json() as { result?: { isError?: boolean } };
+	};
+	const list = await toolCall('list_threads', {});
+	assert.ok(list.result && !list.result.isError);
+	assert.equal((await toolCall('get_thread', { id: 'missing' })).result?.isError, true);
+	const search = await toolCall('search_mail', { q: 'Fixture' });
+	assert.ok(search.result && !search.result.isError);
+	await Promise.all(pending.splice(0));
+	assert.equal((await aggregate.read()).mcpActionEvents, 1);
+
+	// Authenticate the real browser route with an ephemeral fixture JWK. Never
+	// use a live Access credential or send an external network request in CI.
+	const keys = await generateKeyPair('RS256');
+	const jwk = { ...await exportJWK(keys.publicKey), kid: 'fixture-key', alg: 'RS256', use: 'sig' };
+	const assertion = await new SignJWT({ email: env.ACCESS_OWNER_EMAIL })
+		.setProtectedHeader({ alg: 'RS256', kid: 'fixture-key' })
+		.setIssuer(env.ACCESS_TEAM_DOMAIN).setAudience(env.ACCESS_AUD).setSubject('fixture-owner')
+		.setIssuedAt().setExpirationTime('5m').sign(keys.privateKey);
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = (async (input: RequestInfo | URL) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (url === `${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`) return Response.json({ keys: [jwk] });
+		throw new Error('Unexpected fixture fetch');
+	}) as typeof fetch;
+	try {
+		const open = (initial: boolean) => send(new Request(`${origin}/api/mail/fixture-message`, {
+			headers: { 'cf-access-jwt-assertion': assertion, ...(initial ? { 'x-fleet-mail-workflow': 'thread-open' } : {}) }
+		}));
+		assert.equal((await open(true)).status, 200);
+		assert.equal((await open(false)).status, 200);
+		assert.equal((await send(new Request(`${origin}/api/fleet-mail-usage`, {
+			headers: { 'cf-access-jwt-assertion': assertion }
+		}))).status, 404);
+		await Promise.all(pending.splice(0));
+		const result = await aggregate.read();
+		assert.equal(result.count, 1);
+		assert.equal(result.actionEvents, 2);
+		assert.equal(result.webActionEvents, 1);
+		assert.equal(result.mcpActionEvents, 1);
+		assert.equal((await aggregate.read('SELECT * FROM emails')).count, null);
+	} finally {
+		globalThis.fetch = realFetch;
+	}
 });
 
 test('production worker accepts no-Origin form token exchange, refresh and revocation', async () => {
