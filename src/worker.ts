@@ -1,4 +1,3 @@
-/// <reference types="@cloudflare/workers-types" />
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { readFleetMailUsage } from './lib/server/fleet-mail-usage';
 import type { ExecutionContext } from '@cloudflare/workers-types';
