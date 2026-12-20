@@ -94,7 +94,12 @@ test('production wrapper exposes only a fixed content-free aggregate on the name
 			headers: { 'cf-access-jwt-assertion': assertion, ...(initial ? { 'x-fleet-mail-workflow': 'thread-open' } : {}) }
 		}));
 		assert.equal((await open(true)).status, 200);
+		await Promise.all(pending.splice(0));
+		assert.equal((await aggregate.read()).webActionEvents, 1);
 		assert.equal((await open(false)).status, 200);
+		await Promise.all(pending.splice(0));
+		assert.equal((await aggregate.read()).webActionEvents, 1);
+		assert.equal((await send(new Request(`${origin}/api/fleet-mail-usage`))).status, 403);
 		assert.equal((await send(new Request(`${origin}/api/fleet-mail-usage`, {
 			headers: { 'cf-access-jwt-assertion': assertion }
 		}))).status, 404);
