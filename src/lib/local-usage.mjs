@@ -18,11 +18,24 @@ const ignoredClicks = new WeakSet();
 /** @type {WeakMap<Window, UsageStorage>} */
 const activeWindows = new WeakMap();
 
+const excludedWindows = new WeakSet();
+
+/** @param {Window} window */
+export function excludeLocalMeasurement(window) {
+	if (!excludedWindows.has(window)) {
+		const query = new URLSearchParams(window.location?.search);
+		if (window.navigator?.webdriver || query.has('fleet_qa') || query.has('fleet_internal')) {
+			excludedWindows.add(window);
+		}
+	}
+	return excludedWindows.has(window);
+}
+
 /** @param {KeyboardEvent} event @param {string} action */
 export function recordLocalUsageShortcut(event, action) {
 	if (!event.isTrusted || !event.view || event.type !== 'keydown') return;
 	const storage = activeWindows.get(event.view);
-	if (storage) recordLocalUsageAction(storage, action);
+	if (storage && !excludeLocalMeasurement(event.view)) recordLocalUsageAction(storage, action);
 }
 
 /** @typedef {typeof ACTIONS[number]} UsageAction */
@@ -254,7 +267,7 @@ export function buildLocalUsageBundle(storage, now = new Date()) {
 
 /** @param {{ document: Document; window: Window & typeof globalThis }} options */
 export function startLocalUsageTracking({ document, window }) {
-	if (!document || !window) return () => {};
+	if (!document || !window || excludeLocalMeasurement(window)) return () => {};
 	let storage;
 	try {
 		storage = window.localStorage;
@@ -266,7 +279,7 @@ export function startLocalUsageTracking({ document, window }) {
 
 	/** @param {Event} event */
 	const record = (event) => {
-		if (!event.isTrusted || !(event.target instanceof window.Element)) return;
+		if (!event.isTrusted || excludeLocalMeasurement(window) || !(event.target instanceof window.Element)) return;
 		if (
 			event.type === 'click' &&
 			!event.target.closest('button, a, input, select, textarea, [role="button"], [role="tab"]')
@@ -280,7 +293,7 @@ export function startLocalUsageTracking({ document, window }) {
 		if (event.type === 'click') {
 			if (control.tagName === 'FORM') return;
 			window.setTimeout(() => {
-				if (active && !ignoredClicks.has(event)) recordLocalUsageAction(storage, action);
+				if (active && !excludeLocalMeasurement(window) && !ignoredClicks.has(event)) recordLocalUsageAction(storage, action);
 			}, 0);
 			return;
 		}

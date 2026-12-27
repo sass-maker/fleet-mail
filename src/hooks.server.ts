@@ -305,7 +305,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (accessOwner && response.ok && isFleetMailWebWorkflow(
 			event.route.id, event.request.method, event.request.headers.get('x-fleet-mail-workflow') === 'thread-open'
 		)) {
-			scheduleFleetMailUsage(event.platform, 'web');
+			scheduleFleetMailUsage(event.platform, 'web', event.request);
 		}
 		return response;
 	}
