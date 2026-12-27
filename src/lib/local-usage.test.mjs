@@ -152,6 +152,20 @@ test('shortcuts record only trusted fixed categories in the active window', () =
 	assert.deepEqual(Object.values(state.days).map((row) => row.actions), [{ 'send-attempt': 1, 'mail-filter': 1 }]);
 });
 
+test('WebDriver and marked profiles never initialize usage or count trusted shortcuts', () => {
+	for (const [search, webdriver] of [['', true], ['?fleet_qa=1', false], ['?fleet_internal', false]]) {
+		const storage = new MemoryStorage();
+		const document = new TestDocument();
+		const window = { localStorage: storage, Element: TestElement, setTimeout, location: { search }, navigator: { webdriver } };
+		const stop = startLocalUsageTracking({ document, window });
+		window.location.search = '';
+		document.dispatch('click', markedTarget('message-open'));
+		recordLocalUsageShortcut({ type: 'keydown', isTrusted: true, view: window }, 'message-open');
+		assert.equal(storage.values.size, 0);
+		stop();
+	}
+});
+
 test('a pending click cannot write after shutdown or after tracking restarts', async () => {
 	const storage = new MemoryStorage();
 	const document = new TestDocument();

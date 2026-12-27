@@ -53,7 +53,7 @@ export const POST: RequestHandler = async (event) => {
 		scopes: auth.scopes,
 		origin: auth.origin,
 		sendPolicy: apiSendPolicy(platform?.env),
-		onWorkflow: () => scheduleFleetMailUsage(platform, 'mcp')
+		onWorkflow: () => scheduleFleetMailUsage(platform, 'mcp', request)
 	});
 };
 

@@ -3,7 +3,7 @@ import type { D1Database, ExecutionContext } from '@cloudflare/workers-types';
 const DAY_MS = 86_400_000;
 const DAYS = 30;
 const DAILY_CAP = 1000; // Matches the migration's CHECK.
-const GAP = 'One owner-account proxy, initial Zero-theme thread loads, selected web/API mutations and selected MCP commands. Human, automation, retries and QA cannot be attributed. Passive refresh, ingress, authentication and health are excluded. Window covers 30 UTC dates including the current partial day; daily totals are capped and activity before installation is unmeasured.';
+const GAP = 'One owner-account proxy, initial Zero-theme thread loads, selected web/API mutations and selected MCP commands. Known automation and marked QA/internal requests are now excluded. Earlier counts, unmarked automation, retries and QA cannot be attributed to people. Passive refresh, ingress, authentication and health are excluded. Window covers 30 UTC dates including the current partial day; daily totals are capped and activity before installation is unmeasured.';
 type WorkflowChannel = 'web' | 'mcp';
 
 /** One bounded counter update. Only UTC day and two counts are stored. */
@@ -19,9 +19,15 @@ export async function recordFleetMailUsage(db: D1Database, channel: WorkflowChan
 }
 
 /** Usage must never change the result of an authorized mailbox command. */
-export function scheduleFleetMailUsage(platform: { env: { DB: D1Database }; ctx: ExecutionContext } | undefined, channel: WorkflowChannel): void {
+export function scheduleFleetMailUsage(platform: { env: { DB: D1Database }; ctx: ExecutionContext } | undefined, channel: WorkflowChannel, request: Request): void {
 	if (!platform?.ctx || !platform.env.DB) return;
 	try {
+		// Only suppress accounting. Never alter authorization or command execution.
+		const params = new URL(request.url).searchParams;
+		const traffic = request.headers.get('x-fleet-traffic') ?? '';
+		if (params.has('fleet_qa') || params.has('fleet_internal') ||
+			/(?:^|,)\s*(?:qa|internal|automation)\s*(?:,|$)/i.test(traffic) ||
+			/headless|lighthouse|webpagetest|googlebot|bingbot/i.test(request.headers.get('user-agent') ?? '')) return;
 		platform.ctx.waitUntil(recordFleetMailUsage(platform.env.DB, channel).catch(() => {}));
 	} catch {
 		// Metrics must never disrupt an accepted mailbox command.

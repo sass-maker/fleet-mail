@@ -58,10 +58,10 @@ test('production wrapper exposes only a fixed content-free aggregate on the name
 		code, redirect_uri: redirectUri, resource: `${origin}/mcp`, code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk' }));
 	assert.equal(exchange.status, 200);
 	const tokens = await exchange.json() as { access_token: string };
-	const toolCall = async (name: string, args: Record<string, unknown>) => {
+	const toolCall = async (name: string, args: Record<string, unknown>, traffic?: string) => {
 		const response = await send(new Request(`${origin}/mcp`, {
 			method: 'POST',
-			headers: { authorization: `Bearer ${tokens.access_token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+			headers: { ...(traffic ? { 'x-fleet-traffic': traffic } : {}), authorization: `Bearer ${tokens.access_token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
 			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
 		}));
 		assert.equal(response.status, 200);
@@ -70,6 +70,12 @@ test('production wrapper exposes only a fixed content-free aggregate on the name
 	const list = await toolCall('list_threads', {});
 	assert.ok(list.result && !list.result.isError);
 	assert.equal((await toolCall('get_thread', { id: 'missing' })).result?.isError, true);
+	for (const traffic of ['qa', 'internal', 'automation']) {
+		const marked = await toolCall('search_mail', { q: 'Fixture' }, traffic);
+		assert.ok(marked.result && !marked.result.isError);
+	}
+	await Promise.all(pending.splice(0));
+	assert.equal((await aggregate.read()).mcpActionEvents, 0);
 	const search = await toolCall('search_mail', { q: 'Fixture' });
 	assert.ok(search.result && !search.result.isError);
 	await Promise.all(pending.splice(0));
@@ -90,9 +96,13 @@ test('production wrapper exposes only a fixed content-free aggregate on the name
 		throw new Error('Unexpected fixture fetch');
 	}) as typeof fetch;
 	try {
-		const open = (initial: boolean) => send(new Request(`${origin}/api/mail/fixture-message`, {
+		const open = (initial: boolean, query = '') => send(new Request(`${origin}/api/mail/fixture-message${query}`, {
 			headers: { 'cf-access-jwt-assertion': assertion, ...(initial ? { 'x-fleet-mail-workflow': 'thread-open' } : {}) }
 		}));
+		assert.equal((await open(true, '?fleet_qa=1')).status, 200);
+		assert.equal((await open(true, '?fleet_internal=1')).status, 200);
+		await Promise.all(pending.splice(0));
+		assert.equal((await aggregate.read()).webActionEvents, 0);
 		assert.equal((await open(true)).status, 200);
 		await Promise.all(pending.splice(0));
 		assert.equal((await aggregate.read()).webActionEvents, 1);

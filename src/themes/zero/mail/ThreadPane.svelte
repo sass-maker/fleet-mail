@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { recordLocalUsageShortcut } from '$lib/local-usage.mjs';
+	import { excludeLocalMeasurement, recordLocalUsageShortcut } from '$lib/local-usage.mjs';
 	import { untrack } from 'svelte';
 	import { page } from '$app/stores';
 	import { invalidateAll } from '$app/navigation';
@@ -95,7 +95,7 @@
 
 		const load = (resetUi: boolean) => {
 			if (resetUi) loading = true;
-			return fetch(`/api/mail/${current}`, resetUi ? { headers: { 'x-fleet-mail-workflow': 'thread-open' } } : undefined)
+			return fetch(`/api/mail/${current}`, resetUi && !excludeLocalMeasurement(window) ? { headers: { 'x-fleet-mail-workflow': 'thread-open' } } : undefined)
 				.then(async (response) => {
 					const body = (await response.json()) as ThreadPayload & { error?: string };
 					if (cancelled) return;

@@ -47,7 +47,19 @@ describe('Fleet Mail content-free owner usage', () => {
 		const counted = { prepare(sql: string) { prepares++; return db.prepare(sql); } } as D1Database;
 		let pending: Promise<unknown> | undefined;
 		const ctx = { waitUntil(promise: Promise<unknown>) { pending = promise; } } as ExecutionContext;
-		scheduleFleetMailUsage({ env: { DB: counted }, ctx }, 'mcp');
+		for (const channel of ['mcp', 'web'] as const) {
+			for (const request of [
+				new Request('https://example.org/?fleet_qa=0&fleet_qa=1'),
+				new Request('https://example.org/?fleet_internal'),
+				new Request('https://example.org/', { headers: { 'X-Fleet-Traffic': 'QA' } }),
+				new Request('https://example.org/', { headers: { 'X-Fleet-Traffic': 'internal' } }),
+				new Request('https://example.org/', { headers: { 'X-Fleet-Traffic': 'automation' } }),
+				new Request('https://example.org/', { headers: { 'user-agent': 'HeadlessChrome/120' } })
+			]) scheduleFleetMailUsage({ env: { DB: counted }, ctx }, channel, request);
+		}
+		assert.equal(prepares, 0);
+		assert.equal(pending, undefined);
+		scheduleFleetMailUsage({ env: { DB: counted }, ctx }, 'mcp', new Request('https://example.org/mcp'));
 		await pending;
 		assert.equal(prepares, 1);
 		await readFleetMailUsage(counted, [], () => NOW);
@@ -56,7 +68,7 @@ describe('Fleet Mail content-free owner usage', () => {
 		assert.equal(blocked.actionEvents, null);
 		assert.equal(prepares, 2);
 		const broken = { prepare() { throw Error('private fixture'); } } as unknown as D1Database;
-		scheduleFleetMailUsage({ env: { DB: broken }, ctx }, 'web');
+		scheduleFleetMailUsage({ env: { DB: broken }, ctx }, 'web', new Request('https://example.org/api/mail'));
 		await pending;
 		const failure = await readFleetMailUsage(broken, [], () => NOW);
 		assert.equal(failure.reason, 'source-unavailable');
