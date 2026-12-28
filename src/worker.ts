@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { readFleetMailUsage } from './lib/server/fleet-mail-usage';
+import { readDailyMcpUsage, readFleetMailUsage } from './lib/server/fleet-mail-usage';
 import type { ExecutionContext } from '@cloudflare/workers-types';
 import { prepareOAuthFormRequest } from './lib/server/oauth-form-request';
 import {
@@ -21,6 +21,10 @@ const svelteApp = sveltekit as SvelteKitWorker;
 export class FleetMailUsageAggregate extends WorkerEntrypoint<Env> {
 	read(...args: unknown[]) {
 		return readFleetMailUsage(this.env.DB, args);
+	}
+
+	daily(...args: unknown[]) {
+		return readDailyMcpUsage(this.env.DB, args);
 	}
 }
 
