@@ -1,13 +1,40 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { D1Database, ExecutionContext } from '@cloudflare/workers-types';
-import { isFleetMailWebWorkflow, readFleetMailUsage, recordFleetMailUsage, scheduleFleetMailUsage } from './fleet-mail-usage';
+import { isFleetMailWebWorkflow, readDailyMcpUsage, readFleetMailUsage, recordFleetMailUsage, scheduleFleetMailUsage } from './fleet-mail-usage';
 import { createTestDb } from './test-db';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const DAY_MS = 86_400_000;
 
 describe('Fleet Mail content-free owner usage', () => {
+	test('daily MCP totals use one day-key lookup and never treat missing or capped days as zero', async () => {
+		const { db, sqlite } = createTestDb();
+		const midnight = Date.parse('2027-01-01T00:00:00Z');
+		const queries: string[] = [];
+		const counted = { prepare(sql: string) { queries.push(sql); return db.prepare(sql); } } as D1Database;
+		assert.equal(await readDailyMcpUsage(counted, ['2026-12-30'], midnight), null);
+		assert.equal(queries.length, 0);
+		await recordFleetMailUsage(db, 'mcp', midnight);
+		await recordFleetMailUsage(db, 'mcp', midnight - DAY_MS - 1);
+		assert.equal(await readDailyMcpUsage(counted, [], midnight), null);
+		assert.equal(queries.length, 1);
+		const plan = sqlite.query('EXPLAIN QUERY PLAN ' + queries[0]).all(1, 1000);
+		assert.match(JSON.stringify(plan), /SEARCH fleet_mail_usage_daily USING INTEGER PRIMARY KEY/);
+		await recordFleetMailUsage(db, 'web', midnight - 1);
+		assert.deepEqual(await readDailyMcpUsage(counted, [], midnight), { date: '2026-12-31', count: 0 });
+		await recordFleetMailUsage(db, 'mcp', midnight - DAY_MS);
+		await recordFleetMailUsage(db, 'mcp', midnight - 1);
+		assert.deepEqual(await readDailyMcpUsage(counted, [], midnight), { date: '2026-12-31', count: 2 });
+		assert.equal(queries.length, 3);
+		sqlite.query('UPDATE fleet_mail_usage_daily SET web_actions = 998 WHERE mcp_actions = 2').run();
+		assert.equal(await readDailyMcpUsage(counted, [], midnight), null);
+		assert.equal(queries.length, 4);
+		const broken = { prepare() { throw Error('private fixture'); } } as unknown as D1Database;
+		assert.equal(await readDailyMcpUsage(broken, [], midnight), null);
+		assert.equal(await readDailyMcpUsage(undefined, [], midnight), null);
+	});
+
 	test('measures one account only from bounded completed commands, never infers zero use', async () => {
 		const { db, sqlite } = createTestDb();
 		const clock = () => NOW;

@@ -52,6 +52,22 @@ export function isFleetMailWebWorkflow(route: string | null, method: string, ini
 	}
 }
 
+/** Previous complete UTC day only. A saturated shared counter may have dropped commands. */
+export async function readDailyMcpUsage(db: D1Database | undefined, args: readonly unknown[], now = Date.now()) {
+	if (!db || args.length) return null;
+	const day = Math.floor(now / DAY_MS) - 1;
+	try {
+		const count = await db.prepare(`
+			SELECT mcp_actions FROM fleet_mail_usage_daily
+			WHERE day = ? AND web_actions + mcp_actions < ?
+		`).bind(day, DAILY_CAP).first<number>('mcp_actions');
+		if (count === null || !Number.isSafeInteger(count) || count < 0 || count >= DAILY_CAP) return null;
+		return { date: new Date(day * DAY_MS).toISOString().slice(0, 10), count };
+	} catch {
+		return null;
+	}
+}
+
 type DailyTotals = { web: number | null; mcp: number | null };
 
 /** No caller arguments, no queries of mail tables, one indexed aggregate of at most 30 days. */

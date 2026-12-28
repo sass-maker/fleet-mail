@@ -119,6 +119,12 @@ test('production wrapper exposes only a fixed content-free aggregate on the name
 		assert.equal(result.actionEvents, 2);
 		assert.equal(result.webActionEvents, 1);
 		assert.equal(result.mcpActionEvents, 1);
+		const yesterday = Math.floor(Date.now() / 86_400_000) - 1;
+		assert.equal(await aggregate.daily(), null);
+		sqlite.query('INSERT INTO fleet_mail_usage_daily (day, web_actions, mcp_actions) VALUES (?, 3, 2)').run(yesterday);
+		assert.deepEqual(await aggregate.daily(), { date: new Date(yesterday * 86_400_000).toISOString().slice(0, 10), count: 2 });
+		assert.equal(await aggregate.daily('caller input'), null);
+		assert.equal('daily' in worker, false);
 		assert.equal((await aggregate.read('SELECT * FROM emails')).count, null);
 	} finally {
 		globalThis.fetch = realFetch;
