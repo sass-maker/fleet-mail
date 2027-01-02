@@ -139,12 +139,15 @@ test('MCP initializes without authentication or sends and carries reviewed mail 
 		await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 		const tools = await client.listTools();
 		assert(tools.tools.some(({ name }) => name === 'send_message'));
-		assert(tools.tools.some(({ name }) => name === 'list_addresses'));
+		assert.equal(tools.tools.length, 5);
+		const browse = tools.tools.find(({ name }) => name === 'browse_mail');
+		assert.ok(browse?.inputSchema.properties?.list_addresses);
+		assert.ok(browse?.inputSchema.properties?.list_accounts);
 		assert.equal(authCalls, 0);
 		assert.equal(requests.length, 0);
 		const identities = await client.callTool({ name: 'list_addresses', arguments: {} });
 		assert.match(JSON.stringify(identities), /sender-id/);
-		await client.callTool({ name: 'search_mail', arguments: { q: 'invoice & receipt' } });
+		await client.callTool({ name: 'browse_mail', arguments: { search_mail: { q: 'invoice & receipt' } } });
 		assert.equal(requests.at(-1)?.url.searchParams.get('q'), 'invoice & receipt');
 		const thread = await client.callTool({ name: 'get_thread', arguments: { id: 'message-id' } });
 		assert.match(JSON.stringify(thread), /reply_target/);
@@ -163,7 +166,7 @@ test('MCP initializes without authentication or sends and carries reviewed mail 
 		assert.equal(request.url.pathname, '/api/mail/message-id');
 		assert.equal(new Headers(request.init.headers).get('idempotency-key'), 'reply-once-123');
 		assert.deepEqual(request.body, { text: 'Reply', expectedRecipients: ['sender@example.net'] });
-		await client.callTool({ name: 'update_thread', arguments: { id: 'message-id', isRead: false, isStarred: false, archived: true } });
+		await client.callTool({ name: 'organize_thread', arguments: { update_thread: { id: 'message-id', isRead: false, isStarred: false, archived: true } } });
 		request = requests.at(-1)!;
 		assert.equal(request.init.method, 'PATCH');
 		assert.deepEqual(request.body, { isRead: false, isStarred: false, archived: true });

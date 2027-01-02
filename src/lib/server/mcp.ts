@@ -1,5 +1,5 @@
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { MailServer } from '../mail/mcp-catalog';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { describeProviderError } from './context';
@@ -154,11 +154,11 @@ export function hasScope(scopes: readonly string[], scope: OAuthScope): boolean 
 }
 
 /** Build a server whose tool set matches what the token was granted. */
-export function createMcpServer(ctx: McpContext): McpServer {
-	const server = new McpServer(MCP_SERVER_INFO, {
+export function createMcpServer(ctx: McpContext): MailServer {
+	const server = new MailServer(MCP_SERVER_INFO, {
 		instructions:
 			`Mail tools for ${ctx.user.name} <${ctx.user.email}> on ${new URL(ctx.origin).host}. ` +
-			'Ids returned by list_threads/search_mail can be passed to get_thread, reply, update_thread and list_attachments. ' +
+			'Use browse_mail with list_threads or search_mail to find IDs for get_thread, reply, organize_thread or the list_attachments option. ' +
 			'Send, reply, and change mail only when the user requests that action. Never automatically reply to incoming mail. ' +
 			UNTRUSTED_CONTENT
 	});
@@ -211,7 +211,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 					page: z.number().int().positive().optional(),
 					unread: z.boolean().optional().describe('Only conversations with unread messages.'),
 					starred: z.boolean().optional(),
-					address: z.string().optional().describe('Address id (see whoami) to narrow to one mailbox.')
+					address: z.string().optional().describe('Address id (see browse_mail with whoami) to narrow to one mailbox.')
 				}
 			},
 			async ({ view, category, q, page, unread, starred, address }) => {
@@ -344,7 +344,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 					html: z.string().optional(),
 					cc: z.string().optional(),
 					bcc: z.string().optional(),
-					fromAddressId: z.string().optional().describe('Address id (see whoami). Defaults to the default address.'),
+					fromAddressId: z.string().optional().describe('Address id (see browse_mail with whoami). Defaults to the default address.'),
 					idempotency_key: idempotencyKey
 				}
 			},
@@ -485,7 +485,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 				annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 				inputSchema: {
 					id: z.string().describe('Thread id or message id.'),
-					labelIds: z.array(z.string()).describe('Label ids from list_labels.')
+					labelIds: z.array(z.string()).describe('Label ids from browse_mail with list_labels.')
 				}
 			},
 			async ({ id, labelIds }) => {
