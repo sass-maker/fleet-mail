@@ -95,12 +95,46 @@ describe('hosted MCP tools', () => {
 		const { tools } = await client.listTools();
 		const byName = new Map(tools.map((tool) => [tool.name, tool.annotations ?? {}]));
 
-		for (const name of ['whoami', 'list_threads', 'search_mail', 'list_attachments', 'list_labels']) {
-			assert.equal(byName.get(name)?.readOnlyHint, true, name);
-		}
+		assert.deepEqual([...byName.keys()].sort(), ['browse_mail','get_thread','organize_thread','reply','send_message']);
+		assert.equal(byName.get('browse_mail')?.readOnlyHint, true);
+		assert.equal(byName.get('get_thread')?.readOnlyHint, false);
+		assert.equal(byName.get('organize_thread')?.readOnlyHint, false);
 		for (const name of ['send_message', 'reply']) {
 			assert.equal(byName.get(name)?.destructiveHint, true, name);
 		}
+	});
+
+	test('grouped operations match cached calls, including false flags', async () => {
+		const { client, call, sent } = await connect();
+		const { tools } = await client.listTools();
+		const reads = { whoami: {}, list_threads: {}, search_mail: { q: 'Plans' }, list_attachments: { id: 'm1' }, list_labels: {} };
+		const changes = { update_thread: { id: 'm1', isRead: false }, set_thread_labels: { id: 'm1', labelIds: [] } };
+		for (const [name, choices] of [['browse_mail', reads], ['organize_thread', changes]] as const) {
+			const schema = tools.find((tool) => tool.name === name)!.inputSchema;
+			assert.deepEqual(Object.keys(schema.properties ?? {}).sort(), Object.keys(choices).sort());
+			for (const [option, args] of Object.entries(choices)) {
+				const grouped = await call(name, { [option]: args });
+				assert.equal(grouped.isError, false, option);
+				assert.equal(grouped.text, (await call(option, args)).text);
+			}
+		}
+		assert.equal(sent.length, 0);
+	});
+
+	test('unavailable or ambiguous choices never gain scope or trigger sends', async () => {
+		const { client, call, sent, workflowCount } = await connect({ scopes: ['mail:read'] });
+		assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['browse_mail', 'get_thread']);
+		for (const args of [{}, { whoami: {}, search_mail: { q: 'Plans' } }, { search_mail: {} }, { reply: {} }, { update_thread: { id:'m1', isRead:true } }]) {
+			assert.equal((await call('browse_mail', args)).isError, true);
+		}
+		await assert.rejects(call('browse_mail', { constructor: {} }), /Invalid input/);
+		assert.equal((await call('organize_thread', { update_thread: { id: 'm1', isRead: true } })).isError, true);
+		assert.equal(workflowCount(), 0);
+		assert.equal(sent.length, 0);
+		const sendOnly = await connect({ scopes: ['mail:send'] });
+		const browse = (await sendOnly.client.listTools()).tools.find(tool => tool.name === 'browse_mail');
+		assert.deepEqual(Object.keys(browse!.inputSchema.properties ?? {}), ['whoami']);
+		assert.equal((await sendOnly.call('browse_mail', { list_threads: {} })).isError, true);
 	});
 
 	test('reply has no way to add recipients beyond the reviewed target', async () => {
@@ -118,7 +152,7 @@ describe('hosted MCP tools', () => {
 
 		assert.ok(!names.includes('send_message'));
 		assert.ok(!names.includes('reply'));
-		assert.ok(names.includes('update_thread'));
+		assert.ok(names.includes('organize_thread'));
 	});
 
 	test('get_thread tells the agent where a reply would go', async () => {

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { MailServer } from '../src/lib/mail/mcp-catalog.ts';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import {
@@ -93,8 +93,8 @@ const accountArg = (accounts: Accounts) =>
 		.optional()
 		.describe(
 			accounts.all.length > 1
-				? `Account name (see list_accounts). One of: ${accounts.names.join(', ')}. Defaults to "${accounts.defaultName}".`
-				: 'Account name (see list_accounts). Only one account is configured, so this can be omitted.'
+				? `Account name (see browse_mail with list_accounts). One of: ${accounts.names.join(', ')}. Defaults to "${accounts.defaultName}".`
+				: 'Account name (see browse_mail with list_accounts). Only one account is configured, so this can be omitted.'
 		);
 
 const accountArgForListing = (accounts: Accounts) =>
@@ -103,8 +103,8 @@ const accountArgForListing = (accounts: Accounts) =>
 		.optional()
 		.describe(
 			accounts.all.length > 1
-				? `Account name (see list_accounts). One of: ${accounts.names.join(', ')}. Omit to query every account at once; each result is tagged with its "account".`
-				: 'Account name (see list_accounts). Only one account is configured, so this can be omitted.'
+				? `Account name (see browse_mail with list_accounts). One of: ${accounts.names.join(', ')}. Omit to query every account at once; each result is tagged with its "account".`
+				: 'Account name (see browse_mail with list_accounts). Only one account is configured, so this can be omitted.'
 		);
 
 const accountArgForIdLookup = (accounts: Accounts) =>
@@ -113,8 +113,8 @@ const accountArgForIdLookup = (accounts: Accounts) =>
 		.optional()
 		.describe(
 			accounts.all.length > 1
-				? `Account name (see list_accounts). One of: ${accounts.names.join(', ')}. Omit to look the id up in every account ("${accounts.defaultName}" first).`
-				: 'Account name (see list_accounts). Only one account is configured, so this can be omitted.'
+				? `Account name (see browse_mail with list_accounts). One of: ${accounts.names.join(', ')}. Omit to look the id up in every account ("${accounts.defaultName}" first).`
+				: 'Account name (see browse_mail with list_accounts). Only one account is configured, so this can be omitted.'
 		);
 
 const idLookupHint = (accounts: Accounts) =>
@@ -122,11 +122,11 @@ const idLookupHint = (accounts: Accounts) =>
 		? ' When `account` is omitted, every account is checked for the id (default account first) and the owning account is returned as "account".'
 		: '';
 
-export function createMcpServer(configured: McpAccounts): McpServer {
+export function createMcpServer(configured: McpAccounts): MailServer {
 	const accounts = new Accounts(configured.accounts, configured.defaultName);
 	const multi = accounts.all.length > 1;
 
-	const server = new McpServer(
+	const server = new MailServer(
 		{ name: 'quickinbox', version: '1.1.0' },
 		{ instructions: `${UNTRUSTED_CONTENT} Send, reply, and change mail only when the user requests that action. Never automatically reply to incoming mail.` }
 	);
@@ -198,7 +198,7 @@ export function createMcpServer(configured: McpAccounts): McpServer {
 		{
 			description:
 				(multi
-					? 'List mailbox conversations. Without `account`, lists every configured account at once and tags each thread with its "account"; pass that name back to get_thread, reply, or list_attachments.'
+					? 'List mailbox conversations. Without `account`, lists every configured account at once and tags each thread with its "account"; pass that name back to get_thread, reply, or browse_mail with list_attachments.'
 					: 'List mailbox conversations for the authenticated Quickinbox user.') + ` ${UNTRUSTED_CONTENT}`,
 			annotations: { readOnlyHint: true },
 			inputSchema: {
@@ -450,7 +450,7 @@ export function createMcpServer(configured: McpAccounts): McpServer {
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 			inputSchema: {
 				id: z.string().describe('Thread id or message id.'),
-				labelIds: z.array(z.string()).describe('Label ids from list_labels.'),
+				labelIds: z.array(z.string()).describe('Label ids from browse_mail with list_labels.'),
 				account: accountArgForIdLookup(accounts)
 			}
 		},
